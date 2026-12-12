@@ -21,3 +21,9 @@ export const generateFixtures = (groupId, legs) =>
   request(`/${groupId}/fixtures`, { method: "POST", body: { legs } });
 
 export const fetchFixtures = (groupId) => request(`/${groupId}/fixtures`);
+
+export const fetchFixture = (groupId, fixtureId) =>
+  request(`/${groupId}/fixtures/${fixtureId}`);
+
+export const playFixture = (groupId, fixtureId) =>
+  request(`/${groupId}/fixtures/${fixtureId}/play`, { method: "POST" });

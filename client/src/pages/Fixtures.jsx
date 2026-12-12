@@ -26,7 +26,12 @@ function Fixtures() {
           <p style={{ color: "var(--color-text-dim)" }}>No fixtures yet.</p>
         )}
         {fixtures?.map((fixture) => (
-          <div key={fixture.id} className="card fade-in" style={{ padding: "1rem 1.5rem" }}>
+          <Link
+            key={fixture.id}
+            to={`/groups/${groupId}/fixtures/${fixture.id}`}
+            className="card fade-in"
+            style={{ padding: "1rem 1.5rem", color: "inherit", textDecoration: "none" }}
+          >
             {fixture.round === 2 && (
               <div style={{ color: "var(--color-text-dim)", fontSize: "0.75rem" }}>LEG 2</div>
             )}
@@ -39,7 +44,12 @@ function Fixtures() {
                 {fixture.away?.team?.name} <span style={{ color: "var(--color-text-dim)" }}>({fixture.away?.username})</span>
               </span>
             </div>
-          </div>
+            <div style={{ textAlign: "center", marginTop: "0.5rem", color: "var(--color-text-dim)" }}>
+              {fixture.played
+                ? `FT: ${fixture.result.homeRuns}/${fixture.result.homeWickets} - ${fixture.result.awayRuns}/${fixture.result.awayWickets}`
+                : "Not played"}
+            </div>
+          </Link>
         ))}
       </div>
     </div>

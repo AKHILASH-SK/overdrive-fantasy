@@ -1,0 +1,191 @@
+import { useEffect, useRef, useState } from "react";
+import { Link, useParams } from "react-router-dom";
+import { fetchFixture, playFixture } from "../api/fixtures.js";
+
+function FixtureDetail() {
+  const { id: groupId, fixtureId } = useParams();
+  const [fixture, setFixture] = useState(null);
+  const [error, setError] = useState("");
+  const [playing, setPlaying] = useState(false);
+  const [revealedCount, setRevealedCount] = useState(0);
+  const intervalRef = useRef(null);
+
+  function load() {
+    fetchFixture(groupId, fixtureId)
+      .then(setFixture)
+      .catch((err) => setError(err.message));
+  }
+
+  useEffect(load, [groupId, fixtureId]);
+
+  useEffect(() => {
+    if (fixture?.played && fixture.commentary?.length) {
+      setRevealedCount(0);
+      intervalRef.current = setInterval(() => {
+        setRevealedCount((count) => {
+          if (count >= fixture.commentary.length) {
+            clearInterval(intervalRef.current);
+            return count;
+          }
+          return count + 1;
+        });
+      }, 200);
+    }
+    return () => clearInterval(intervalRef.current);
+  }, [fixture?.played, fixture?.commentary]);
+
+  async function handlePlay() {
+    setError("");
+    setPlaying(true);
+    try {
+      await playFixture(groupId, fixtureId);
+      load();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setPlaying(false);
+    }
+  }
+
+  function skipToResult() {
+    clearInterval(intervalRef.current);
+    setRevealedCount(fixture.commentary.length);
+  }
+
+  if (!fixture) {
+    return (
+      <div className="page-shell">
+        {error && <div className="error-text">{error}</div>}
+      </div>
+    );
+  }
+
+  const homeStats = fixture.playerStats?.filter((s) => s.side === "home") || [];
+  const awayStats = fixture.playerStats?.filter((s) => s.side === "away") || [];
+
+  function statsTable(stats) {
+    return (
+      <table className="squad-table">
+        <thead>
+          <tr>
+            <th>Name</th>
+            <th>R</th>
+            <th>B</th>
+            <th>4s</th>
+            <th>6s</th>
+            <th>O</th>
+            <th>RC</th>
+            <th>W</th>
+            <th>Ct</th>
+            <th>RO</th>
+            <th>St</th>
+          </tr>
+        </thead>
+        <tbody>
+          {stats.map((s) => (
+            <tr key={s.player}>
+              <td>{s.name}</td>
+              <td>{s.runs}</td>
+              <td>{s.balls}</td>
+              <td>{s.fours}</td>
+              <td>{s.sixes}</td>
+              <td>{s.oversBowled}</td>
+              <td>{s.runsConceded}</td>
+              <td>{s.wickets}</td>
+              <td>{s.catches}</td>
+              <td>{s.runOuts}</td>
+              <td>{s.stumpings}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    );
+  }
+
+  return (
+    <div className="page-shell" style={{ flexDirection: "column", gap: "1rem" }}>
+      <Link to={`/groups/${groupId}/fixtures`} className="back-link">
+        ← All fixtures
+      </Link>
+      {error && <div className="error-text">{error}</div>}
+
+      <div className="card fade-in" style={{ width: "100%", maxWidth: 700 }}>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+          <span style={{ color: fixture.home?.team?.colorHex }}>
+            {fixture.home?.team?.name} <span style={{ color: "var(--color-text-dim)" }}>({fixture.home?.username})</span>
+          </span>
+          <span style={{ color: "var(--color-text-dim)" }}>vs</span>
+          <span style={{ color: fixture.away?.team?.colorHex }}>
+            {fixture.away?.team?.name} <span style={{ color: "var(--color-text-dim)" }}>({fixture.away?.username})</span>
+          </span>
+        </div>
+
+        {!fixture.played && (
+          <div style={{ marginTop: "1.5rem", textAlign: "center" }}>
+            {fixture.canPlay ? (
+              <button className="btn-primary" onClick={handlePlay} disabled={playing}>
+                {playing ? "Playing..." : "Play match"}
+              </button>
+            ) : (
+              <p style={{ color: "var(--color-text-dim)" }}>
+                Waiting for one of the two managers (or the creator) to play this match.
+              </p>
+            )}
+          </div>
+        )}
+
+        {fixture.played && (
+          <>
+            <p style={{ color: "var(--color-text-dim)", marginTop: "1rem" }}>
+              Pitch report: <strong>{fixture.pitch}</strong>
+            </p>
+
+            <div
+              className="card"
+              style={{
+                maxHeight: 220,
+                overflowY: "auto",
+                background: "var(--color-bg)",
+                animation: "none",
+                fontSize: "0.9rem",
+              }}
+            >
+              {fixture.commentary.slice(0, revealedCount).map((line, index) => (
+                <div key={index}>{line}</div>
+              ))}
+            </div>
+
+            {revealedCount < fixture.commentary.length && (
+              <button className="btn-secondary" style={{ marginTop: "0.75rem" }} onClick={skipToResult}>
+                Skip to result
+              </button>
+            )}
+
+            {revealedCount >= fixture.commentary.length && (
+              <>
+                <h2 style={{ color: "var(--color-accent)", textAlign: "center", marginTop: "1.5rem" }}>
+                  {fixture.result.homeRuns}/{fixture.result.homeWickets} — {fixture.result.awayRuns}/
+                  {fixture.result.awayWickets}
+                </h2>
+                <p style={{ textAlign: "center", color: "var(--color-text-dim)" }}>
+                  {fixture.result.winner === "tie"
+                    ? "Match tied"
+                    : fixture.result.winner === "home"
+                    ? `${fixture.home?.team?.name} won`
+                    : `${fixture.away?.team?.name} won`}
+                </p>
+
+                <h3 style={{ marginTop: "1.5rem" }}>{fixture.home?.team?.name}</h3>
+                {statsTable(homeStats)}
+                <h3 style={{ marginTop: "1.5rem" }}>{fixture.away?.team?.name}</h3>
+                {statsTable(awayStats)}
+              </>
+            )}
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export default FixtureDetail;

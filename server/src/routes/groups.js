@@ -6,6 +6,7 @@ const Fixture = require("../models/Fixture");
 const requireAuth = require("../middleware/auth");
 const { defaultXI, effectiveSkill } = require("../utils/squad");
 const { generateRoundRobin } = require("../utils/fixtures");
+const { simulateMatch } = require("../utils/matchSimulator");
 
 const router = express.Router();
 router.use(requireAuth);
@@ -43,6 +44,25 @@ function findMemberIndex(group, userId) {
   return group.members.findIndex(
     (member) => member.user && String(member.user) === String(userId)
   );
+}
+
+async function resolveXIPlayers(member) {
+  const players = await Player.find({ team: member.team });
+  const byId = new Map(players.map((player) => [String(player._id), player]));
+  const xiIds = member.customized
+    ? member.playingXI.map(String)
+    : defaultXI(players).map(String);
+
+  return xiIds.map((id) => {
+    const player = byId.get(id);
+    return {
+      id: String(player._id),
+      name: player.name,
+      role: player.role,
+      form: player.form,
+      effectiveSkill: effectiveSkill(player, member.boosts),
+    };
+  });
 }
 
 router.post("/", async (req, res) => {
@@ -406,12 +426,127 @@ router.get("/:id/fixtures", async (req, res) => {
       fixtures.map((fixture) => ({
         id: fixture._id,
         round: fixture.round,
+        played: fixture.played,
+        result: fixture.result,
         home: memberMap[String(fixture.homeMemberId)] || null,
         away: memberMap[String(fixture.awayMemberId)] || null,
       }))
     );
   } catch (error) {
     res.status(500).json({ error: "Could not load fixtures" });
+  }
+});
+
+router.get("/:id/fixtures/:fixtureId", async (req, res) => {
+  try {
+    const group = await Group.findById(req.params.id);
+    if (!group) {
+      return res.status(404).json({ error: "Group not found" });
+    }
+    if (!isMember(group, req.userId) && !isCreator(group, req.userId)) {
+      return res.status(403).json({ error: "You're not a member of this group" });
+    }
+
+    const fixture = await Fixture.findOne({ _id: req.params.fixtureId, group: group._id });
+    if (!fixture) {
+      return res.status(404).json({ error: "Fixture not found" });
+    }
+
+    await group.populate([
+      { path: "members.user", select: "username" },
+      { path: "members.team", select: "name shortCode colorHex" },
+    ]);
+
+    const homeMember = group.members.id(fixture.homeMemberId);
+    const awayMember = group.members.id(fixture.awayMemberId);
+
+    function describe(member) {
+      if (!member) return null;
+      return {
+        username: member.isBot ? member.botName : member.user?.username,
+        team: member.team
+          ? {
+              id: member.team._id,
+              name: member.team.name,
+              shortCode: member.team.shortCode,
+              colorHex: member.team.colorHex,
+            }
+          : null,
+      };
+    }
+
+    const canPlay =
+      !fixture.played &&
+      ((homeMember?.user && String(homeMember.user) === String(req.userId)) ||
+        (awayMember?.user && String(awayMember.user) === String(req.userId)) ||
+        isCreator(group, req.userId));
+
+    res.json({
+      id: fixture._id,
+      round: fixture.round,
+      played: fixture.played,
+      canPlay,
+      home: describe(homeMember),
+      away: describe(awayMember),
+      pitch: fixture.pitch,
+      commentary: fixture.commentary,
+      result: fixture.result,
+      playerStats: fixture.playerStats,
+    });
+  } catch (error) {
+    res.status(500).json({ error: "Could not load fixture" });
+  }
+});
+
+router.post("/:id/fixtures/:fixtureId/play", async (req, res) => {
+  try {
+    const group = await Group.findById(req.params.id);
+    if (!group) {
+      return res.status(404).json({ error: "Group not found" });
+    }
+
+    const fixture = await Fixture.findOne({ _id: req.params.fixtureId, group: group._id });
+    if (!fixture) {
+      return res.status(404).json({ error: "Fixture not found" });
+    }
+    if (fixture.played) {
+      return res.status(409).json({ error: "This fixture has already been played" });
+    }
+
+    const homeMember = group.members.id(fixture.homeMemberId);
+    const awayMember = group.members.id(fixture.awayMemberId);
+    if (!homeMember || !awayMember) {
+      return res.status(404).json({ error: "Fixture members not found" });
+    }
+
+    const isParticipant =
+      (homeMember.user && String(homeMember.user) === String(req.userId)) ||
+      (awayMember.user && String(awayMember.user) === String(req.userId));
+    if (!isParticipant && !isCreator(group, req.userId)) {
+      return res
+        .status(403)
+        .json({ error: "Only the fixture's managers or the group creator can play this match" });
+    }
+
+    const [homeTeam, awayTeam, homeXI, awayXI] = await Promise.all([
+      Team.findById(homeMember.team),
+      Team.findById(awayMember.team),
+      resolveXIPlayers(homeMember),
+      resolveXIPlayers(awayMember),
+    ]);
+
+    const simulation = simulateMatch(homeXI, awayXI, homeTeam.name, awayTeam.name);
+
+    fixture.played = true;
+    fixture.pitch = simulation.pitch;
+    fixture.commentary = simulation.commentary;
+    fixture.result = simulation.result;
+    fixture.playerStats = simulation.playerStats;
+    await fixture.save();
+
+    res.json({ ok: true });
+  } catch (error) {
+    res.status(500).json({ error: "Could not play the match" });
   }
 });
 

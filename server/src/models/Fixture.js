@@ -20,6 +20,46 @@ const fixtureSchema = new mongoose.Schema(
       type: mongoose.Schema.Types.ObjectId,
       required: true,
     },
+    played: {
+      type: Boolean,
+      default: false,
+    },
+    pitch: {
+      type: String,
+      default: null,
+    },
+    commentary: {
+      type: [String],
+      default: [],
+    },
+    result: {
+      homeRuns: Number,
+      homeWickets: Number,
+      awayRuns: Number,
+      awayWickets: Number,
+      winner: { type: String, enum: ["home", "away", "tie"] },
+    },
+    playerStats: {
+      type: [
+        {
+          player: { type: mongoose.Schema.Types.ObjectId, ref: "Player" },
+          name: String,
+          side: { type: String, enum: ["home", "away"] },
+          runs: Number,
+          balls: Number,
+          fours: Number,
+          sixes: Number,
+          wickets: Number,
+          catches: Number,
+          runOuts: Number,
+          stumpings: Number,
+          oversBowled: Number,
+          runsConceded: Number,
+          maidens: Number,
+        },
+      ],
+      default: [],
+    },
   },
   { timestamps: true }
 );
