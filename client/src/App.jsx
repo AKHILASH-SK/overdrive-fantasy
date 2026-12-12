@@ -1,33 +1,60 @@
-import { useEffect, useState } from "react";
+import { Navigate, Route, Routes } from "react-router-dom";
+import { useAuth } from "./context/AuthContext.jsx";
+import AuthPage from "./pages/AuthPage.jsx";
+import CompleteProfile from "./pages/CompleteProfile.jsx";
+import Home from "./pages/Home.jsx";
 
-const API_URL = import.meta.env.VITE_API_URL || "http://localhost:5000";
+function Gate({ children, require }) {
+  const { user, loading } = useAuth();
+
+  if (loading) {
+    return null;
+  }
+
+  if (require === "guest" && user && user.profileCompleted) {
+    return <Navigate to="/" replace />;
+  }
+  if (require === "guest" && user && !user.profileCompleted) {
+    return <Navigate to="/complete-profile" replace />;
+  }
+  if (require === "auth" && !user) {
+    return <Navigate to="/auth" replace />;
+  }
+  if (require === "profile" && user && !user.profileCompleted) {
+    return <Navigate to="/complete-profile" replace />;
+  }
+
+  return children;
+}
 
 function App() {
-  const [status, setStatus] = useState("checking...");
-
-  useEffect(() => {
-    fetch(`${API_URL}/api/health`)
-      .then((res) => res.json())
-      .then((data) => setStatus(data.status))
-      .catch(() => setStatus("unreachable"));
-  }, []);
-
   return (
-    <div
-      style={{
-        display: "flex",
-        minHeight: "100vh",
-        alignItems: "center",
-        justifyContent: "center",
-      }}
-    >
-      <div className="card fade-in" style={{ textAlign: "center" }}>
-        <h1 style={{ color: "var(--color-accent)" }}>OverDrive Fantasy</h1>
-        <p>
-          Server status: <strong>{status}</strong>
-        </p>
-      </div>
-    </div>
+    <Routes>
+      <Route
+        path="/auth"
+        element={
+          <Gate require="guest">
+            <AuthPage />
+          </Gate>
+        }
+      />
+      <Route
+        path="/complete-profile"
+        element={
+          <Gate require="auth">
+            <CompleteProfile />
+          </Gate>
+        }
+      />
+      <Route
+        path="/"
+        element={
+          <Gate require="profile">
+            <Home />
+          </Gate>
+        }
+      />
+    </Routes>
   );
 }
 
