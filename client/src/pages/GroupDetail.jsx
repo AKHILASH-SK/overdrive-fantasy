@@ -85,19 +85,32 @@ function GroupDetail() {
             <tr>
               <th>Member</th>
               <th>Team</th>
+              <th>Lineup</th>
             </tr>
           </thead>
           <tbody>
-            {group.members.map((member, index) => (
-              <tr key={index}>
-                <td>
-                  {member.username} {member.isBot && "🤖"}
-                </td>
-                <td style={{ color: member.team?.colorHex || "var(--color-text-dim)" }}>
-                  {member.team ? member.team.name : group.started ? "-" : "Waiting for team"}
-                </td>
-              </tr>
-            ))}
+            {group.members.map((member, index) => {
+              const isYou = user && member.userId && String(member.userId) === String(user.id);
+              return (
+                <tr key={index}>
+                  <td>
+                    {member.username} {member.isBot && "🤖"}
+                  </td>
+                  <td style={{ color: member.team?.colorHex || "var(--color-text-dim)" }}>
+                    {member.team ? member.team.name : group.started ? "-" : "Waiting for team"}
+                  </td>
+                  <td>
+                    {isYou && group.started ? (
+                      <Link to={`/groups/${id}/squad`} style={{ color: "var(--color-accent)" }}>
+                        {member.customized ? "Lineup set ✓" : "Set up your squad"}
+                      </Link>
+                    ) : (
+                      "-"
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
 
