@@ -143,6 +143,44 @@ function GroupDetail() {
             </button>
           </div>
         )}
+
+        {group.started && !group.fixturesGenerated && isCreator && (
+          <div style={{ marginTop: "1.5rem", display: "flex", flexDirection: "column", gap: "0.75rem" }}>
+            <label style={{ color: "var(--color-text-dim)" }}>
+              <input
+                type="radio"
+                name="legs"
+                checked={legs === 1}
+                onChange={() => setLegs(1)}
+              />{" "}
+              Once
+            </label>
+            <label style={{ color: "var(--color-text-dim)" }}>
+              <input
+                type="radio"
+                name="legs"
+                checked={legs === 2}
+                onChange={() => setLegs(2)}
+              />{" "}
+              Twice
+            </label>
+            <button className="btn-primary" onClick={handleGenerateFixtures} disabled={busy}>
+              Generate fixtures
+            </button>
+          </div>
+        )}
+
+        {group.started && !group.fixturesGenerated && !isCreator && (
+          <p style={{ color: "var(--color-text-dim)", marginTop: "1rem" }}>
+            Waiting for the creator to generate fixtures.
+          </p>
+        )}
+
+        {group.fixturesGenerated && (
+          <Link to={`/groups/${id}/fixtures`} className="btn-primary" style={{ display: "block", marginTop: "1.5rem", textDecoration: "none", textAlign: "center" }}>
+            View fixtures
+          </Link>
+        )}
       </div>
     </div>
   );
