@@ -5,6 +5,8 @@ import CompleteProfile from "./pages/CompleteProfile.jsx";
 import Home from "./pages/Home.jsx";
 import Teams from "./pages/Teams.jsx";
 import TeamDetail from "./pages/TeamDetail.jsx";
+import Groups from "./pages/Groups.jsx";
+import GroupDetail from "./pages/GroupDetail.jsx";
 
 function Gate({ children, require }) {
   const { user, loading } = useAuth();
@@ -75,6 +77,22 @@ function App() {
         element={
           <Gate require="profile">
             <TeamDetail />
+          </Gate>
+        }
+      />
+      <Route
+        path="/groups"
+        element={
+          <Gate require="profile">
+            <Groups />
+          </Gate>
+        }
+      />
+      <Route
+        path="/groups/:id"
+        element={
+          <Gate require="profile">
+            <GroupDetail />
           </Gate>
         }
       />

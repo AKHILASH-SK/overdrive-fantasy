@@ -40,6 +40,18 @@ function Home() {
         >
           View Teams
         </Link>
+        <Link
+          to="/groups"
+          className="btn-secondary"
+          style={{
+            display: "block",
+            marginBottom: "0.75rem",
+            textDecoration: "none",
+            textAlign: "center",
+          }}
+        >
+          My Groups
+        </Link>
         <button className="btn-secondary" onClick={logout}>
           Log out
         </button>
