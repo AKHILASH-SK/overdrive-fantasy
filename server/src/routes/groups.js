@@ -1,7 +1,9 @@
 const express = require("express");
 const Group = require("../models/Group");
 const Team = require("../models/Team");
+const Player = require("../models/Player");
 const requireAuth = require("../middleware/auth");
+const { defaultXI, effectiveSkill } = require("../utils/squad");
 
 const router = express.Router();
 router.use(requireAuth);
@@ -33,6 +35,12 @@ function isMember(group, userId) {
 
 function isCreator(group, userId) {
   return String(group.creator) === String(userId);
+}
+
+function findMemberIndex(group, userId) {
+  return group.members.findIndex(
+    (member) => member.user && String(member.user) === String(userId)
+  );
 }
 
 router.post("/", async (req, res) => {
@@ -158,8 +166,10 @@ router.get("/:id", async (req, res) => {
       started: group.started,
       creator: group.creator,
       members: group.members.map((member) => ({
+        userId: member.user?._id || null,
         username: member.isBot ? member.botName : member.user?.username,
         isBot: member.isBot,
+        customized: member.customized,
         team: member.team
           ? {
               id: member.team._id,
@@ -172,6 +182,119 @@ router.get("/:id", async (req, res) => {
     });
   } catch (error) {
     res.status(500).json({ error: "Could not load group" });
+  }
+});
+
+router.get("/:id/squad", async (req, res) => {
+  try {
+    const group = await Group.findById(req.params.id);
+    if (!group) {
+      return res.status(404).json({ error: "Group not found" });
+    }
+    if (!group.started) {
+      return res.status(400).json({ error: "The league hasn't started yet" });
+    }
+
+    const memberIndex = findMemberIndex(group, req.userId);
+    if (memberIndex === -1) {
+      return res.status(403).json({ error: "You're not a playing member of this group" });
+    }
+
+    const member = group.members[memberIndex];
+    const team = await Team.findById(member.team);
+    const players = await Player.find({ team: member.team }).sort({
+      role: 1,
+      skillRating: -1,
+    });
+
+    const playingXI = member.customized
+      ? member.playingXI.map(String)
+      : defaultXI(players).map(String);
+    const pointsUsed = member.boosts.reduce((sum, b) => sum + b.points, 0);
+
+    res.json({
+      team: { id: team._id, name: team.name, shortCode: team.shortCode, colorHex: team.colorHex },
+      customized: member.customized,
+      trainingPointsUsed: pointsUsed,
+      trainingPointsRemaining: 100 - pointsUsed,
+      playingXI,
+      players: players.map((player) => ({
+        id: player._id,
+        name: player.name,
+        role: player.role,
+        skillRating: player.skillRating,
+        boost:
+          (member.boosts.find((b) => String(b.player) === String(player._id)) || {})
+            .points || 0,
+        effectiveSkill: effectiveSkill(player, member.boosts),
+        price: player.price,
+      })),
+    });
+  } catch (error) {
+    res.status(500).json({ error: "Could not load squad" });
+  }
+});
+
+router.post("/:id/squad", async (req, res) => {
+  try {
+    const group = await Group.findById(req.params.id);
+    if (!group) {
+      return res.status(404).json({ error: "Group not found" });
+    }
+    if (!group.started) {
+      return res.status(400).json({ error: "The league hasn't started yet" });
+    }
+
+    const memberIndex = findMemberIndex(group, req.userId);
+    if (memberIndex === -1) {
+      return res.status(403).json({ error: "You're not a playing member of this group" });
+    }
+
+    const member = group.members[memberIndex];
+    const squadPlayers = await Player.find({ team: member.team });
+    const squadIds = new Set(squadPlayers.map((player) => String(player._id)));
+
+    const { boosts, playingXI } = req.body;
+    if (!Array.isArray(boosts) || !Array.isArray(playingXI)) {
+      return res.status(400).json({ error: "Invalid squad data" });
+    }
+
+    let totalPoints = 0;
+    for (const boost of boosts) {
+      if (!squadIds.has(String(boost.playerId))) {
+        return res.status(400).json({ error: "Boost refers to a player not on your team" });
+      }
+      if (!Number.isInteger(boost.points) || boost.points < 0 || boost.points > 10) {
+        return res.status(400).json({ error: "Each boost must be 0-10 points" });
+      }
+      totalPoints += boost.points;
+    }
+    if (totalPoints > 100) {
+      return res.status(400).json({ error: "Training points can't exceed 100 total" });
+    }
+
+    const uniqueXI = new Set(playingXI.map(String));
+    if (playingXI.length !== 11 || uniqueXI.size !== 11) {
+      return res.status(400).json({ error: "Pick exactly 11 unique players for your XI" });
+    }
+    for (const id of uniqueXI) {
+      if (!squadIds.has(id)) {
+        return res.status(400).json({ error: "Playing XI includes a player not on your team" });
+      }
+    }
+    const xiPlayers = squadPlayers.filter((player) => uniqueXI.has(String(player._id)));
+    if (!xiPlayers.some((player) => player.role === "wicketkeeper")) {
+      return res.status(400).json({ error: "Your playing XI needs at least one wicketkeeper" });
+    }
+
+    member.boosts = boosts.map((boost) => ({ player: boost.playerId, points: boost.points }));
+    member.playingXI = playingXI;
+    member.customized = true;
+    await group.save();
+
+    res.json({ ok: true });
+  } catch (error) {
+    res.status(500).json({ error: "Could not save squad" });
   }
 });
 

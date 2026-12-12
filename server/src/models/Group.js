@@ -20,6 +20,23 @@ const memberSchema = new mongoose.Schema(
       ref: "Team",
       default: null,
     },
+    boosts: {
+      type: [
+        {
+          player: { type: mongoose.Schema.Types.ObjectId, ref: "Player" },
+          points: { type: Number, min: 0, max: 10 },
+        },
+      ],
+      default: [],
+    },
+    playingXI: {
+      type: [{ type: mongoose.Schema.Types.ObjectId, ref: "Player" }],
+      default: [],
+    },
+    customized: {
+      type: Boolean,
+      default: false,
+    },
   },
   { _id: false }
 );
