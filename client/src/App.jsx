@@ -22,6 +22,9 @@ function Gate({ children, require }) {
   if (require === "auth" && !user) {
     return <Navigate to="/auth" replace />;
   }
+  if (require === "auth" && user && user.profileCompleted) {
+    return <Navigate to="/" replace />;
+  }
   if (require === "profile" && !user) {
     return <Navigate to="/auth" replace />;
   }

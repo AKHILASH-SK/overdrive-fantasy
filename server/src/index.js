@@ -5,6 +5,7 @@ const cookieParser = require("cookie-parser");
 const connectDB = require("./config/db");
 const authRoutes = require("./routes/auth");
 const teamsRoutes = require("./routes/teams");
+const groupsRoutes = require("./routes/groups");
 
 const app = express();
 
@@ -23,6 +24,7 @@ app.get("/api/health", (req, res) => {
 
 app.use("/api/auth", authRoutes);
 app.use("/api/teams", teamsRoutes);
+app.use("/api/groups", groupsRoutes);
 
 const PORT = process.env.PORT || 5000;
 

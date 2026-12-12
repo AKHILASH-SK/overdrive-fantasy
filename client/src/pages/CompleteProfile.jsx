@@ -1,8 +1,10 @@
 import { useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext.jsx";
 
 function CompleteProfile() {
   const { completeProfile } = useAuth();
+  const navigate = useNavigate();
   const [username, setUsername] = useState("");
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -13,6 +15,7 @@ function CompleteProfile() {
     setSubmitting(true);
     try {
       await completeProfile(username);
+      navigate("/");
     } catch (err) {
       setError(err.message);
     } finally {
