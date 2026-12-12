@@ -1,10 +1,12 @@
 const express = require("express");
 const bcrypt = require("bcryptjs");
+const { OAuth2Client } = require("google-auth-library");
 const User = require("../models/User");
 const requireAuth = require("../middleware/auth");
 const sendAuthCookie = require("../utils/sendAuthCookie");
 
 const router = express.Router();
+const googleClient = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -83,6 +85,45 @@ router.post("/login", async (req, res) => {
     });
   } catch (error) {
     res.status(500).json({ error: "Login failed, please try again" });
+  }
+});
+
+router.post("/google", async (req, res) => {
+  try {
+    const { credential } = req.body;
+    if (!credential) {
+      return res.status(400).json({ error: "Missing Google credential" });
+    }
+
+    const ticket = await googleClient.verifyIdToken({
+      idToken: credential,
+      audience: process.env.GOOGLE_CLIENT_ID,
+    });
+    const payload = ticket.getPayload();
+    const { sub: googleId, email } = payload;
+    const normalizedEmail = email.toLowerCase().trim();
+
+    let user = await User.findOne({ googleId });
+
+    if (!user) {
+      user = await User.findOne({ email: normalizedEmail });
+      if (user) {
+        user.googleId = googleId;
+        await user.save();
+      } else {
+        user = await User.create({ email: normalizedEmail, googleId });
+      }
+    }
+
+    sendAuthCookie(res, user._id);
+    res.json({
+      id: user._id,
+      email: user.email,
+      username: user.username,
+      profileCompleted: user.profileCompleted,
+    });
+  } catch (error) {
+    res.status(401).json({ error: "Google sign-in failed, please try again" });
   }
 });
 
