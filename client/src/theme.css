@@ -1,0 +1,53 @@
+:root {
+  --color-bg: #0a0a0f;
+  --color-surface: #14141f;
+  --color-accent: #39ff8f;
+  --color-accent-soft: rgba(57, 255, 143, 0.2);
+  --color-text: #f2f2f7;
+  --color-text-dim: #9a9aa8;
+  --font-main: "Segoe UI", system-ui, sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-family: var(--font-main);
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes pulseGlow {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 var(--color-accent-soft);
+  }
+  50% {
+    box-shadow: 0 0 24px 4px var(--color-accent-soft);
+  }
+}
+
+.fade-in {
+  animation: fadeIn 0.6s ease-out;
+}
+
+.card {
+  background: var(--color-surface);
+  border: 1px solid var(--color-accent-soft);
+  border-radius: 12px;
+  padding: 2.5rem 3rem;
+  animation: pulseGlow 2.5s ease-in-out infinite;
+}
