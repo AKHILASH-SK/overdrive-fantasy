@@ -60,6 +60,20 @@ const fixtureSchema = new mongoose.Schema(
       ],
       default: [],
     },
+    fantasyPicks: {
+      type: [
+        {
+          memberId: { type: mongoose.Schema.Types.ObjectId, required: true },
+          players: {
+            type: [{ type: mongoose.Schema.Types.ObjectId, ref: "Player" }],
+            required: true,
+          },
+          captain: { type: mongoose.Schema.Types.ObjectId, ref: "Player", required: true },
+          viceCaptain: { type: mongoose.Schema.Types.ObjectId, ref: "Player", required: true },
+        },
+      ],
+      default: [],
+    },
   },
   { timestamps: true }
 );

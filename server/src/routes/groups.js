@@ -7,6 +7,7 @@ const requireAuth = require("../middleware/auth");
 const { defaultXI, effectiveSkill } = require("../utils/squad");
 const { generateRoundRobin } = require("../utils/fixtures");
 const { simulateMatch } = require("../utils/matchSimulator");
+const { defaultFantasyPick, BUDGET } = require("../utils/fantasy");
 
 const router = express.Router();
 router.use(requireAuth);
@@ -60,9 +61,41 @@ async function resolveXIPlayers(member) {
       name: player.name,
       role: player.role,
       form: player.form,
+      price: player.price,
       effectiveSkill: effectiveSkill(player, member.boosts),
     };
   });
+}
+
+async function buildFantasyPool(homeMember, awayMember) {
+  const [homeXI, awayXI] = await Promise.all([
+    resolveXIPlayers(homeMember),
+    resolveXIPlayers(awayMember),
+  ]);
+  const pool = [
+    ...homeXI.map((player) => ({ ...player, side: "home" })),
+    ...awayXI.map((player) => ({ ...player, side: "away" })),
+  ];
+  return { homeXI, awayXI, pool };
+}
+
+function fixtureParticipant(homeMember, awayMember, userId) {
+  if (homeMember?.user && String(homeMember.user) === String(userId)) {
+    return homeMember;
+  }
+  if (awayMember?.user && String(awayMember.user) === String(userId)) {
+    return awayMember;
+  }
+  return null;
+}
+
+function pickSummary(pick) {
+  if (!pick) return null;
+  return {
+    players: pick.players.map(String),
+    captain: String(pick.captain),
+    viceCaptain: String(pick.viceCaptain),
+  };
 }
 
 router.post("/", async (req, res) => {
@@ -475,17 +508,47 @@ router.get("/:id/fixtures/:fixtureId", async (req, res) => {
       };
     }
 
-    const canPlay =
-      !fixture.played &&
-      ((homeMember?.user && String(homeMember.user) === String(req.userId)) ||
-        (awayMember?.user && String(awayMember.user) === String(req.userId)) ||
-        isCreator(group, req.userId));
+    const isParticipantOrCreator =
+      (homeMember?.user && String(homeMember.user) === String(req.userId)) ||
+      (awayMember?.user && String(awayMember.user) === String(req.userId)) ||
+      isCreator(group, req.userId);
+
+    const homeReady =
+      Boolean(homeMember?.isBot) ||
+      fixture.fantasyPicks.some((p) => String(p.memberId) === String(homeMember?._id));
+    const awayReady =
+      Boolean(awayMember?.isBot) ||
+      fixture.fantasyPicks.some((p) => String(p.memberId) === String(awayMember?._id));
+
+    const isHomeUser = homeMember?.user && String(homeMember.user) === String(req.userId);
+    const isAwayUser = awayMember?.user && String(awayMember.user) === String(req.userId);
+    const yourMemberId = isHomeUser ? homeMember._id : isAwayUser ? awayMember._id : null;
+    const yourPick = yourMemberId
+      ? fixture.fantasyPicks.find((p) => String(p.memberId) === String(yourMemberId))
+      : null;
+
+    let fantasyPicks = null;
+    if (fixture.played) {
+      fantasyPicks = {
+        home: pickSummary(
+          fixture.fantasyPicks.find((p) => String(p.memberId) === String(homeMember?._id))
+        ),
+        away: pickSummary(
+          fixture.fantasyPicks.find((p) => String(p.memberId) === String(awayMember?._id))
+        ),
+      };
+    }
+
+    const canPlay = !fixture.played && isParticipantOrCreator && homeReady && awayReady;
 
     res.json({
       id: fixture._id,
       round: fixture.round,
       played: fixture.played,
       canPlay,
+      fantasyReady: { home: homeReady, away: awayReady },
+      yourFantasyPick: pickSummary(yourPick),
+      fantasyPicks,
       home: describe(homeMember),
       away: describe(awayMember),
       pitch: fixture.pitch,
@@ -528,12 +591,39 @@ router.post("/:id/fixtures/:fixtureId/play", async (req, res) => {
         .json({ error: "Only the fixture's managers or the group creator can play this match" });
     }
 
-    const [homeTeam, awayTeam, homeXI, awayXI] = await Promise.all([
+    const homeReady =
+      homeMember.isBot ||
+      fixture.fantasyPicks.some((p) => String(p.memberId) === String(homeMember._id));
+    const awayReady =
+      awayMember.isBot ||
+      fixture.fantasyPicks.some((p) => String(p.memberId) === String(awayMember._id));
+
+    if (!homeReady || !awayReady) {
+      return res
+        .status(400)
+        .json({ error: "Waiting for both managers to submit their fantasy picks" });
+    }
+
+    const [homeTeam, awayTeam] = await Promise.all([
       Team.findById(homeMember.team),
       Team.findById(awayMember.team),
-      resolveXIPlayers(homeMember),
-      resolveXIPlayers(awayMember),
     ]);
+    const { homeXI, awayXI, pool } = await buildFantasyPool(homeMember, awayMember);
+
+    [homeMember, awayMember].forEach((member) => {
+      const hasPick = fixture.fantasyPicks.some(
+        (p) => String(p.memberId) === String(member._id)
+      );
+      if (member.isBot && !hasPick) {
+        const pick = defaultFantasyPick(pool);
+        fixture.fantasyPicks.push({
+          memberId: member._id,
+          players: pick.players,
+          captain: pick.captain,
+          viceCaptain: pick.viceCaptain,
+        });
+      }
+    });
 
     const simulation = simulateMatch(homeXI, awayXI, homeTeam.name, awayTeam.name);
 
@@ -547,6 +637,104 @@ router.post("/:id/fixtures/:fixtureId/play", async (req, res) => {
     res.json({ ok: true });
   } catch (error) {
     res.status(500).json({ error: "Could not play the match" });
+  }
+});
+
+router.get("/:id/fixtures/:fixtureId/fantasy-pick", async (req, res) => {
+  try {
+    const group = await Group.findById(req.params.id);
+    if (!group) {
+      return res.status(404).json({ error: "Group not found" });
+    }
+
+    const fixture = await Fixture.findOne({ _id: req.params.fixtureId, group: group._id });
+    if (!fixture) {
+      return res.status(404).json({ error: "Fixture not found" });
+    }
+
+    const homeMember = group.members.id(fixture.homeMemberId);
+    const awayMember = group.members.id(fixture.awayMemberId);
+    const you = fixtureParticipant(homeMember, awayMember, req.userId);
+    if (!you) {
+      return res.status(403).json({ error: "Only this fixture's managers can set a fantasy team" });
+    }
+
+    const { pool } = await buildFantasyPool(homeMember, awayMember);
+    const yourPick = fixture.fantasyPicks.find((p) => String(p.memberId) === String(you._id));
+
+    res.json({
+      budget: BUDGET,
+      pool,
+      yourPick: pickSummary(yourPick),
+    });
+  } catch (error) {
+    res.status(500).json({ error: "Could not load fantasy pool" });
+  }
+});
+
+router.post("/:id/fixtures/:fixtureId/fantasy-pick", async (req, res) => {
+  try {
+    const group = await Group.findById(req.params.id);
+    if (!group) {
+      return res.status(404).json({ error: "Group not found" });
+    }
+
+    const fixture = await Fixture.findOne({ _id: req.params.fixtureId, group: group._id });
+    if (!fixture) {
+      return res.status(404).json({ error: "Fixture not found" });
+    }
+    if (fixture.played) {
+      return res.status(409).json({ error: "This match has already been played - picks are locked" });
+    }
+
+    const homeMember = group.members.id(fixture.homeMemberId);
+    const awayMember = group.members.id(fixture.awayMemberId);
+    const you = fixtureParticipant(homeMember, awayMember, req.userId);
+    if (!you) {
+      return res.status(403).json({ error: "Only this fixture's managers can set a fantasy team" });
+    }
+
+    const { players, captain, viceCaptain } = req.body;
+    if (!Array.isArray(players)) {
+      return res.status(400).json({ error: "Invalid fantasy pick" });
+    }
+
+    const { pool } = await buildFantasyPool(homeMember, awayMember);
+    const poolById = new Map(pool.map((player) => [player.id, player]));
+
+    const uniquePlayers = new Set(players.map(String));
+    if (uniquePlayers.size !== 11 || players.length !== 11) {
+      return res.status(400).json({ error: "Pick exactly 11 unique players" });
+    }
+
+    let totalPrice = 0;
+    for (const id of uniquePlayers) {
+      const player = poolById.get(id);
+      if (!player) {
+        return res.status(400).json({ error: "Pick includes a player not in this fixture" });
+      }
+      totalPrice += player.price;
+    }
+    if (totalPrice > BUDGET) {
+      return res.status(400).json({ error: `Your pick exceeds the ${BUDGET}-credit budget` });
+    }
+
+    if (!captain || !viceCaptain || captain === viceCaptain) {
+      return res.status(400).json({ error: "Pick a captain and a different vice-captain" });
+    }
+    if (!uniquePlayers.has(String(captain)) || !uniquePlayers.has(String(viceCaptain))) {
+      return res.status(400).json({ error: "Captain and vice-captain must be in your picked 11" });
+    }
+
+    fixture.fantasyPicks = fixture.fantasyPicks.filter(
+      (p) => String(p.memberId) !== String(you._id)
+    );
+    fixture.fantasyPicks.push({ memberId: you._id, players, captain, viceCaptain });
+    await fixture.save();
+
+    res.json({ ok: true });
+  } catch (error) {
+    res.status(500).json({ error: "Could not save fantasy pick" });
   }
 });
 
