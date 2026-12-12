@@ -10,6 +10,7 @@ import GroupDetail from "./pages/GroupDetail.jsx";
 import SquadSetup from "./pages/SquadSetup.jsx";
 import Fixtures from "./pages/Fixtures.jsx";
 import FixtureDetail from "./pages/FixtureDetail.jsx";
+import FantasyPick from "./pages/FantasyPick.jsx";
 
 function Gate({ children, require }) {
   const { user, loading } = useAuth();
@@ -120,6 +121,14 @@ function App() {
         element={
           <Gate require="profile">
             <FixtureDetail />
+          </Gate>
+        }
+      />
+      <Route
+        path="/groups/:id/fixtures/:fixtureId/fantasy"
+        element={
+          <Gate require="profile">
+            <FantasyPick />
           </Gate>
         }
       />

@@ -63,6 +63,26 @@ function FixtureDetail() {
   const homeStats = fixture.playerStats?.filter((s) => s.side === "home") || [];
   const awayStats = fixture.playerStats?.filter((s) => s.side === "away") || [];
 
+  function nameFor(playerId) {
+    const stat = fixture.playerStats?.find((s) => String(s.player) === String(playerId));
+    return stat?.name || playerId;
+  }
+
+  function fantasyPickList(pick) {
+    if (!pick) return <p style={{ color: "var(--color-text-dim)" }}>No pick recorded.</p>;
+    return (
+      <ul style={{ margin: 0, paddingLeft: "1.25rem" }}>
+        {pick.players.map((id) => (
+          <li key={id}>
+            {nameFor(id)}
+            {id === pick.captain && " (C)"}
+            {id === pick.viceCaptain && " (VC)"}
+          </li>
+        ))}
+      </ul>
+    );
+  }
+
   function statsTable(stats) {
     return (
       <table className="squad-table">
@@ -122,15 +142,28 @@ function FixtureDetail() {
 
         {!fixture.played && (
           <div style={{ marginTop: "1.5rem", textAlign: "center" }}>
-            {fixture.canPlay ? (
-              <button className="btn-primary" onClick={handlePlay} disabled={playing}>
-                {playing ? "Playing..." : "Play match"}
-              </button>
-            ) : (
-              <p style={{ color: "var(--color-text-dim)" }}>
-                Waiting for one of the two managers (or the creator) to play this match.
-              </p>
+            {fixture.isFixtureManager && (
+              <Link
+                to={`/groups/${groupId}/fixtures/${fixtureId}/fantasy`}
+                className="btn-secondary"
+                style={{ display: "inline-block", marginBottom: "1rem", textDecoration: "none" }}
+              >
+                {fixture.yourFantasyPick ? "Edit your fantasy team" : "Set your fantasy team"}
+              </Link>
             )}
+            <div>
+              {fixture.canPlay ? (
+                <button className="btn-primary" onClick={handlePlay} disabled={playing}>
+                  {playing ? "Playing..." : "Play match"}
+                </button>
+              ) : (
+                <p style={{ color: "var(--color-text-dim)" }}>
+                  {!fixture.fantasyReady?.home || !fixture.fantasyReady?.away
+                    ? "Waiting for both managers to submit their fantasy picks."
+                    : "Waiting for one of the two managers (or the creator) to play this match."}
+                </p>
+              )}
+            </div>
           </div>
         )}
 
@@ -179,6 +212,18 @@ function FixtureDetail() {
                 {statsTable(homeStats)}
                 <h3 style={{ marginTop: "1.5rem" }}>{fixture.away?.team?.name}</h3>
                 {statsTable(awayStats)}
+
+                <h3 style={{ marginTop: "1.5rem" }}>Fantasy teams</h3>
+                <div style={{ display: "flex", gap: "2rem", flexWrap: "wrap" }}>
+                  <div>
+                    <strong>{fixture.home?.username}</strong>
+                    {fantasyPickList(fixture.fantasyPicks?.home)}
+                  </div>
+                  <div>
+                    <strong>{fixture.away?.username}</strong>
+                    {fantasyPickList(fixture.fantasyPicks?.away)}
+                  </div>
+                </div>
               </>
             )}
           </>

@@ -546,6 +546,7 @@ router.get("/:id/fixtures/:fixtureId", async (req, res) => {
       round: fixture.round,
       played: fixture.played,
       canPlay,
+      isFixtureManager: Boolean(isHomeUser || isAwayUser),
       fantasyReady: { home: homeReady, away: awayReady },
       yourFantasyPick: pickSummary(yourPick),
       fantasyPicks,
