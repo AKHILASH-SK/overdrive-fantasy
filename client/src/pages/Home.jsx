@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { useAuth } from "../context/AuthContext.jsx";
 
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:5000";
@@ -27,6 +28,18 @@ function Home() {
         <p style={{ color: "var(--color-text-dim)" }}>
           Server status: <strong>{status}</strong>
         </p>
+        <Link
+          to="/teams"
+          className="btn-primary"
+          style={{
+            display: "block",
+            marginBottom: "0.75rem",
+            textDecoration: "none",
+            textAlign: "center",
+          }}
+        >
+          View Teams
+        </Link>
         <button className="btn-secondary" onClick={logout}>
           Log out
         </button>
