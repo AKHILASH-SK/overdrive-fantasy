@@ -1,5 +1,38 @@
+import { useEffect, useState } from "react";
+import { useAuth } from "../context/AuthContext.jsx";
+
+const API_URL = import.meta.env.VITE_API_URL || "http://localhost:5000";
+
 function Home() {
-  return <div className="card fade-in">Home page coming in the next task.</div>;
+  const { user, logout } = useAuth();
+  const [status, setStatus] = useState("checking...");
+
+  useEffect(() => {
+    fetch(`${API_URL}/api/health`)
+      .then((res) => res.json())
+      .then((data) => setStatus(data.status))
+      .catch(() => setStatus("unreachable"));
+  }, []);
+
+  return (
+    <div className="page-shell">
+      <div className="card fade-in" style={{ textAlign: "center", width: 360 }}>
+        <h1 style={{ color: "var(--color-accent)" }}>OverDrive Fantasy</h1>
+        <p>
+          Welcome, <strong>{user?.username}</strong> 👋
+        </p>
+        <p style={{ color: "var(--color-text-dim)" }}>
+          Coins: <strong>{user?.coins}</strong>
+        </p>
+        <p style={{ color: "var(--color-text-dim)" }}>
+          Server status: <strong>{status}</strong>
+        </p>
+        <button className="btn-secondary" onClick={logout}>
+          Log out
+        </button>
+      </div>
+    </div>
+  );
 }
 
 export default Home;
