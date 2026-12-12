@@ -10,6 +10,16 @@ const googleClient = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+function toUserJSON(user) {
+  return {
+    id: user._id,
+    email: user.email,
+    username: user.username,
+    coins: user.coins,
+    profileCompleted: user.profileCompleted,
+  };
+}
+
 router.post("/signup", async (req, res) => {
   try {
     const { email, password } = req.body;
@@ -42,12 +52,7 @@ router.post("/signup", async (req, res) => {
     }
 
     sendAuthCookie(res, user._id);
-    res.status(201).json({
-      id: user._id,
-      email: user.email,
-      username: user.username,
-      profileCompleted: user.profileCompleted,
-    });
+    res.status(201).json(toUserJSON(user));
   } catch (error) {
     res.status(500).json({ error: "Signup failed, please try again" });
   }
@@ -77,12 +82,7 @@ router.post("/login", async (req, res) => {
     }
 
     sendAuthCookie(res, user._id);
-    res.json({
-      id: user._id,
-      email: user.email,
-      username: user.username,
-      profileCompleted: user.profileCompleted,
-    });
+    res.json(toUserJSON(user));
   } catch (error) {
     res.status(500).json({ error: "Login failed, please try again" });
   }
@@ -116,12 +116,7 @@ router.post("/google", async (req, res) => {
     }
 
     sendAuthCookie(res, user._id);
-    res.json({
-      id: user._id,
-      email: user.email,
-      username: user.username,
-      profileCompleted: user.profileCompleted,
-    });
+    res.json(toUserJSON(user));
   } catch (error) {
     res.status(401).json({ error: "Google sign-in failed, please try again" });
   }
@@ -132,13 +127,7 @@ router.get("/me", requireAuth, async (req, res) => {
   if (!user) {
     return res.status(401).json({ error: "Not logged in" });
   }
-  res.json({
-    id: user._id,
-    email: user.email,
-    username: user.username,
-    coins: user.coins,
-    profileCompleted: user.profileCompleted,
-  });
+  res.json(toUserJSON(user));
 });
 
 router.post("/complete-profile", requireAuth, async (req, res) => {
@@ -163,13 +152,7 @@ router.post("/complete-profile", requireAuth, async (req, res) => {
       { new: true }
     );
 
-    res.json({
-      id: user._id,
-      email: user.email,
-      username: user.username,
-      coins: user.coins,
-      profileCompleted: user.profileCompleted,
-    });
+    res.json(toUserJSON(user));
   } catch (error) {
     res.status(500).json({ error: "Could not update profile, please try again" });
   }
