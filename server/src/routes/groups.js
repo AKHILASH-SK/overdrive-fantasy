@@ -2,8 +2,10 @@ const express = require("express");
 const Group = require("../models/Group");
 const Team = require("../models/Team");
 const Player = require("../models/Player");
+const Fixture = require("../models/Fixture");
 const requireAuth = require("../middleware/auth");
 const { defaultXI, effectiveSkill } = require("../utils/squad");
+const { generateRoundRobin } = require("../utils/fixtures");
 
 const router = express.Router();
 router.use(requireAuth);
@@ -164,6 +166,7 @@ router.get("/:id", async (req, res) => {
       name: group.name,
       code: group.code,
       started: group.started,
+      fixturesGenerated: group.fixturesGenerated,
       creator: group.creator,
       members: group.members.map((member) => ({
         userId: member.user?._id || null,
@@ -326,6 +329,89 @@ router.post("/:id/start", async (req, res) => {
     res.json({ ok: true });
   } catch (error) {
     res.status(500).json({ error: "Could not start the league" });
+  }
+});
+
+router.post("/:id/fixtures", async (req, res) => {
+  try {
+    const group = await Group.findById(req.params.id);
+    if (!group) {
+      return res.status(404).json({ error: "Group not found" });
+    }
+    if (!isCreator(group, req.userId)) {
+      return res.status(403).json({ error: "Only the creator can generate fixtures" });
+    }
+    if (!group.started) {
+      return res.status(400).json({ error: "Start the league before generating fixtures" });
+    }
+    if (group.fixturesGenerated) {
+      return res.status(409).json({ error: "Fixtures have already been generated" });
+    }
+
+    const legs = req.body.legs === 2 ? 2 : 1;
+    const memberIds = group.members.map((member) => member._id);
+    const pairings = generateRoundRobin(memberIds, legs);
+
+    await Fixture.insertMany(
+      pairings.map((pairing) => ({
+        group: group._id,
+        round: pairing.round,
+        homeMemberId: pairing.homeMemberId,
+        awayMemberId: pairing.awayMemberId,
+      }))
+    );
+
+    group.fixturesGenerated = true;
+    await group.save();
+
+    res.status(201).json({ ok: true, count: pairings.length });
+  } catch (error) {
+    res.status(500).json({ error: "Could not generate fixtures" });
+  }
+});
+
+router.get("/:id/fixtures", async (req, res) => {
+  try {
+    const group = await Group.findById(req.params.id);
+    if (!group) {
+      return res.status(404).json({ error: "Group not found" });
+    }
+    if (!isMember(group, req.userId) && !isCreator(group, req.userId)) {
+      return res.status(403).json({ error: "You're not a member of this group" });
+    }
+
+    await group.populate([
+      { path: "members.user", select: "username" },
+      { path: "members.team", select: "name shortCode colorHex" },
+    ]);
+
+    const memberMap = {};
+    group.members.forEach((member) => {
+      memberMap[String(member._id)] = {
+        username: member.isBot ? member.botName : member.user?.username,
+        team: member.team
+          ? {
+              id: member.team._id,
+              name: member.team.name,
+              shortCode: member.team.shortCode,
+              colorHex: member.team.colorHex,
+            }
+          : null,
+      };
+    });
+
+    const fixtures = await Fixture.find({ group: group._id }).sort({ createdAt: 1 });
+
+    res.json(
+      fixtures.map((fixture) => ({
+        id: fixture._id,
+        round: fixture.round,
+        home: memberMap[String(fixture.homeMemberId)] || null,
+        away: memberMap[String(fixture.awayMemberId)] || null,
+      }))
+    );
+  } catch (error) {
+    res.status(500).json({ error: "Could not load fixtures" });
   }
 });
 

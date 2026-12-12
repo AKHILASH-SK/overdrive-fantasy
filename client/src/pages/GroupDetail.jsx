@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useAuth } from "../context/AuthContext.jsx";
 import { addBot, fetchGroup, startLeague } from "../api/groups.js";
+import { generateFixtures } from "../api/fixtures.js";
 
 function GroupDetail() {
   const { id } = useParams();
@@ -10,6 +11,7 @@ function GroupDetail() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [legs, setLegs] = useState(1);
 
   function load() {
     fetchGroup(id)
@@ -37,6 +39,19 @@ function GroupDetail() {
     setBusy(true);
     try {
       await startLeague(id);
+      load();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleGenerateFixtures() {
+    setError("");
+    setBusy(true);
+    try {
+      await generateFixtures(id, legs);
       load();
     } catch (err) {
       setError(err.message);

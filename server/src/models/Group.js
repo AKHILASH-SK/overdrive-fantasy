@@ -37,8 +37,7 @@ const memberSchema = new mongoose.Schema(
       type: Boolean,
       default: false,
     },
-  },
-  { _id: false }
+  }
 );
 
 const groupSchema = new mongoose.Schema(
@@ -64,6 +63,10 @@ const groupSchema = new mongoose.Schema(
       default: [],
     },
     started: {
+      type: Boolean,
+      default: false,
+    },
+    fixturesGenerated: {
       type: Boolean,
       default: false,
     },
