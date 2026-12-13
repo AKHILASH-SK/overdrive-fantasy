@@ -7,17 +7,39 @@
 
 ## 1. Workflows Tested & Verified
 
-| # | Workflow / Feature | Initial QA | After-Fix QA | Proof / Notes |
+| # | Workflow / Feature | Initial QA | After-Fix QA | Notes |
 |---|---|---|---|---|
-| 1 | Auth — Wrong password error & valid email login | **PASS** | **PASS** | Wrong password displays `"Incorrect email or password"`; valid login redirects to `/` (`CSK07`, `1000` coins, server `ok`). See [01-auth-page.png](screenshots/01-auth-page.png), [02-auth-wrong-password.png](screenshots/02-auth-wrong-password.png), [03-home-dashboard.png](screenshots/03-home-dashboard.png). |
+| 1 | Auth — Wrong password error & valid email login | **PASS** | **PASS** | Wrong password displays `"Incorrect email or password"`; valid login redirects to `/` (`CSK07`, `1000` coins, server `ok`). |
 | 2 | Session persistence on refresh (`GET /api/auth/me`) | **PASS** | **PASS** | Reloading `/` retains authenticated session via `httpOnly` JWT cookie; `GET /api/auth/me` also validates ObjectIds safely. |
-| 3 | Teams & Players (`8` teams × `15` players) + invalid ID | **FAIL** *(server crash)* | **PASS** | `/teams` renders 8 cards; `/teams/:id` renders 15 players. Invalid `/teams/invalid-id` now returns HTTP `400` JSON (`"Invalid team ID"` / UI `"Could not load team"`) without crashing port `5000`. See [06-bug-invalid-team-crash.png](screenshots/06-bug-invalid-team-crash.png) → [20-fix-invalid-team-json.png](screenshots/20-fix-invalid-team-json.png). |
-| 4 | Groups — List, invalid join code, create, bot, start league | **PASS** | **PASS** | Invalid code `"ZZZZZZ"` returns `404` (`"No group with that code"`). Migrated group `CSK07` displays all 4 teams cleanly. Created `"QA Test League"` & `"QA Fix Verify"` with `Bot 1` and started leagues. See [07-groups-list.png](screenshots/07-groups-list.png), [08-groups-invalid-code.png](screenshots/08-groups-invalid-code.png), [09-group-csk07-migrated.png](screenshots/09-group-csk07-migrated.png), [10-group-started-qa.png](screenshots/10-group-started-qa.png). |
-| 5 | Squad Customization & Playing XI | **PASS** *(validation gaps)* | **PASS** | Removing wicketkeeper shows `"needs a wicketkeeper"`; boosts persist across reload; duplicate `playerId` boosts rejected server-side (`400`); UI caps boosts at `min(10, 99 - skillRating)`. See [11-squad-wk-warning.png](screenshots/11-squad-wk-warning.png), [12-squad-customized.png](screenshots/12-squad-customized.png). |
-| 6 | Fixtures Generation | **PASS** | **PASS** | Single-leg generation created fixtures cleanly. See [13-fixtures-list.png](screenshots/13-fixtures-list.png). |
-| 7 | Fantasy Team Builder (`/fantasy`) & `FixtureDetail` link | **FAIL** *(link hidden)* | **PASS** | `"Set your fantasy team"` and `"Edit your fantasy team"` now appear properly on `FixtureDetail`. `/fantasy` shows actual team names in `SIDE` and locks played matches with a clear banner. See [14-bug-missing-fantasy-link.png](screenshots/14-bug-missing-fantasy-link.png) → [25-fix-set-fantasy-link-visible.png](screenshots/25-fix-set-fantasy-link-visible.png), [26-fix-edit-and-play-visible.png](screenshots/26-fix-edit-and-play-visible.png), [24-fix-fantasy-locked-team-names.png](screenshots/24-fix-fantasy-locked-team-names.png). |
-| 8 | Match Simulator, Fantasy Scoring & Two-Result System | **FAIL** *(simulator bugs)* | **PASS** | Played fixtures show scoreboard + Fantasy Duel (`97/6 — 108/6`, `348 — 439`; `70/9 — 78/8`, `438.5 — 342.5`). Both innings now share `pitch.adjust`, and 50/50 simulated matches record exact bowler `runsConceded`. See [16-fixture-result-fantasy-duel.png](screenshots/16-fixture-result-fantasy-duel.png), [27-fix-qa-verify-played-result.png](screenshots/27-fix-qa-verify-played-result.png). |
-| 9 | Responsive Mobile Layout (`390×844`) & 404 Fallback | **FAIL** | **PASS** | Stats tables scroll inside `.table-scroll` within `.card` at `390px`; `/nonexistent-route` renders `"Page not found"` + `"Return home"`; `favicon.ico` 404 is resolved (`0` console errors on Home). See [21-fix-unknown-route-404.png](screenshots/21-fix-unknown-route-404.png), [23-fix-mobile-table-scroll.png](screenshots/23-fix-mobile-table-scroll.png). |
+| 3 | Teams & Players (`8` teams × `15` players) + invalid ID | **FAIL** *(server crash)* | **PASS** | `/teams` renders 8 cards; `/teams/:id` renders 15 players. Invalid `/teams/invalid-id` now returns HTTP `400` JSON (`"Invalid team ID"` / UI `"Could not load team"`) without crashing port `5000`. |
+| 4 | Groups — List, invalid join code, create, bot, start league | **PASS** | **PASS** | Invalid code `"ZZZZZZ"` returns `404` (`"No group with that code"`). Migrated group `CSK07` displays all 4 teams cleanly. Created `"QA Test League"` & `"QA Fix Verify"` with `Bot 1` and started leagues. |
+| 5 | Squad Customization & Playing XI | **PASS** *(validation gaps)* | **PASS** | Removing wicketkeeper shows `"needs a wicketkeeper"`; boosts persist across reload; duplicate `playerId` boosts rejected server-side (`400`); UI caps boosts at `min(10, 99 - skillRating)`. |
+| 6 | Fixtures Generation | **PASS** | **PASS** | Single-leg generation created fixtures cleanly. |
+| 7 | Fantasy Team Builder (`/fantasy`) & `FixtureDetail` link | **FAIL** *(link hidden)* | **PASS** | `"Set your fantasy team"` and `"Edit your fantasy team"` now appear properly on `FixtureDetail`. `/fantasy` shows actual team names in `SIDE` and locks played matches with a clear banner. |
+| 8 | Match Simulator, Fantasy Scoring & Two-Result System | **FAIL** *(simulator bugs)* | **PASS** | Played fixtures show scoreboard + Fantasy Duel (`97/6 — 108/6`, `348 — 439`; `70/9 — 78/8`, `438.5 — 342.5`). Both innings now share `pitch.adjust`, and 50/50 simulated matches record exact bowler `runsConceded`. |
+| 9 | Responsive Mobile Layout (`390×844`) & 404 Fallback | **FAIL** | **PASS** | Stats tables scroll inside `.table-scroll` within `.card` at `390px`; `/nonexistent-route` renders `"Page not found"` + `"Return home"`; `favicon.ico` 404 is resolved (`0` console errors on Home). |
+
+### Checkpoint 1 Inline Screenshot Proof (Passing Workflows)
+
+| Auth Page | Wrong Password Error | Home Dashboard |
+|---|---|---|
+| ![Auth Page](screenshots/01-auth-page.png) | ![Wrong Password](screenshots/02-auth-wrong-password.png) | ![Home Dashboard](screenshots/03-home-dashboard.png) |
+
+| Teams Grid | Team Detail (15 Players) | Groups List |
+|---|---|---|
+| ![Teams Grid](screenshots/04-teams-grid.png) | ![Team Detail](screenshots/05-team-detail.png) | ![Groups List](screenshots/07-groups-list.png) |
+
+| Invalid Invite Code Error | Migrated Group `CSK07` | Started Group (`QA Test League`) |
+|---|---|---|
+| ![Invalid Join Code](screenshots/08-groups-invalid-code.png) | ![CSK07 Migrated](screenshots/09-group-csk07-migrated.png) | ![Started Group](screenshots/10-group-started-qa.png) |
+
+| Wicketkeeper Warning | Customized Squad & Boosts | Fixtures List |
+|---|---|---|
+| ![WK Warning](screenshots/11-squad-wk-warning.png) | ![Customized Squad](screenshots/12-squad-customized.png) | ![Fixtures List](screenshots/13-fixtures-list.png) |
+
+| Fantasy Pick XI | Played Match & Fantasy Duel | `QA Fix Verify` Played Result |
+|---|---|---|
+| ![Fantasy Pick](screenshots/15-fantasy-pick-xi.png) | ![Fixture Result](screenshots/16-fixture-result-fantasy-duel.png) | ![QA Fix Verify Result](screenshots/27-fix-qa-verify-played-result.png) |
 
 ---
 
@@ -129,15 +151,29 @@
 
 ### Workflows Tested & Verified Live in Chrome
 
-| # | Workflow / Feature | Result | Proof / Notes |
+| # | Workflow / Feature | Result | Notes |
 |---|---|---|---|
-| 10 | Home Coins & Daily Claim Cap (`/`) | **PASS** | Displays `Coins: 1000`; `"Claim daily 100 coins"` is disabled at the `1000` cap, and the one-time bailout button is hidden when balance > `0`. See [28-home-coins-daily-claim.png](screenshots/28-home-coins-daily-claim.png). |
-| 11 | GroupDetail Navigation Links | **PASS** | `QA Test League` displays `"View fixtures"`, `"View standings"`, and `"Playoffs"`. See [30-group-detail-standings-playoffs.png](screenshots/30-group-detail-standings-playoffs.png). |
-| 12 | League Standings (`/groups/:id/standings`, Desktop & `390×844` Mobile) | **PASS** | Team table (`Bot 1` `1-0-0`, `2 pts`, `78/70`), Fantasy leaderboard (`CSK07` `1-0-0`, `2 pts`, `438.5`), and Overall standings (`2`/`2` overall) match fixture stats exactly; all 3 tables scroll cleanly inside `.card` at `390px`. See [31-standings-desktop.png](screenshots/31-standings-desktop.png), [32-standings-mobile.png](screenshots/32-standings-mobile.png). |
-| 13 | Playoff Qualification Gate (`CSK07` unstarted fixtures) | **PASS** | `CSK07` `/playoffs` displays `"Qualification pending"` with `"Generate league fixtures before starting playoffs."`. See [29-playoffs-pending.png](screenshots/29-playoffs-pending.png). |
-| 14 | 2-Team Playoffs, Final Simulation & Champion Reveal | **PASS** | `QA Test League` qualified Seed 1 (`Bot 1 · Crimson Falcons`) & Seed 2 (`CSK07 · Shadow Strikers`), created the Final, blocked coin contests against a bot opponent, played the Final (`92/2 — 81/8`, Fantasy Duel `174 — 355.5`), crowned `🏆 League champion: Bot 1 · Crimson Falcons`, and left regular-season Standings unaltered (`1` match played). See [33-playoffs-qualified.png](screenshots/33-playoffs-qualified.png), [34-playoffs-final-bracket.png](screenshots/34-playoffs-final-bracket.png), [35-playoffs-champion.png](screenshots/35-playoffs-champion.png). |
+| 10 | Home Coins & Daily Claim Cap (`/`) | **PASS** | Displays `Coins: 1000`; `"Claim daily 100 coins"` is disabled at the `1000` cap, and the one-time bailout button is hidden when balance > `0`. |
+| 11 | GroupDetail Navigation Links | **PASS** | `QA Test League` displays `"View fixtures"`, `"View standings"`, and `"Playoffs"`. |
+| 12 | League Standings (`/groups/:id/standings`, Desktop & `390×844` Mobile) | **PASS** | Team table (`Bot 1` `1-0-0`, `2 pts`, `78/70`), Fantasy leaderboard (`CSK07` `1-0-0`, `2 pts`, `438.5`), and Overall standings (`2`/`2` overall) match fixture stats exactly; all 3 tables scroll cleanly inside `.card` at `390px`. |
+| 13 | Playoff Qualification Gate (`CSK07` unstarted fixtures) | **PASS** | `CSK07` `/playoffs` displays `"Qualification pending"` with `"Generate league fixtures before starting playoffs."`. |
+| 14 | 2-Team Playoffs, Final Simulation & Champion Reveal | **PASS** | `QA Test League` qualified Seed 1 (`Bot 1 · Crimson Falcons`) & Seed 2 (`CSK07 · Shadow Strikers`), created the Final, blocked coin contests against a bot opponent, played the Final (`92/2 — 81/8`, Fantasy Duel `174 — 355.5`), crowned `🏆 League champion: Bot 1 · Crimson Falcons`, and left regular-season Standings unaltered (`1` match played). |
 
 * **Console & Network Status (Checkpoint 2):** `0` console errors and `0` failed HTTP `4xx`/`5xx` requests across all tested pages.
+
+### Checkpoint 2 Inline Screenshot Proof
+
+| Home Coins & Daily Claim | `CSK07` Playoffs Pending | `QA Test League` GroupDetail |
+|---|---|---|
+| ![Home Coins & Daily Claim](screenshots/28-home-coins-daily-claim.png) | ![Playoffs Pending](screenshots/29-playoffs-pending.png) | ![GroupDetail Links](screenshots/30-group-detail-standings-playoffs.png) |
+
+| Standings (Desktop) | Standings (`390×844` Mobile) | Playoffs Qualified Teams |
+|---|---|---|
+| ![Standings Desktop](screenshots/31-standings-desktop.png) | ![Standings Mobile](screenshots/32-standings-mobile.png) | ![Playoffs Qualified](screenshots/33-playoffs-qualified.png) |
+
+| Playoff Final Bracket | Playoff Champion Reveal |
+|---|---|
+| ![Playoff Final Bracket](screenshots/34-playoffs-final-bracket.png) | ![Playoff Champion](screenshots/35-playoffs-champion.png) |
 
 ---
 
