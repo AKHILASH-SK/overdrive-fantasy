@@ -70,6 +70,14 @@ const groupSchema = new mongoose.Schema(
       type: Boolean,
       default: false,
     },
+    playoffsStarted: {
+      type: Boolean,
+      default: false,
+    },
+    playoffFinalCreated: {
+      type: Boolean,
+      default: false,
+    },
   },
   { timestamps: true }
 );

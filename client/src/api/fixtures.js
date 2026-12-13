@@ -27,3 +27,9 @@ export const fetchFixture = (groupId, fixtureId) =>
 
 export const playFixture = (groupId, fixtureId) =>
   request(`/${groupId}/fixtures/${fixtureId}/play`, { method: "POST" });
+
+export const acceptCoinContest = (groupId, fixtureId, stake) =>
+  request(`/${groupId}/fixtures/${fixtureId}/coin-contest`, {
+    method: "POST",
+    body: { stake },
+  });

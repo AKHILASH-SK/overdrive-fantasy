@@ -1,14 +1,18 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { fetchFixture, playFixture } from "../api/fixtures.js";
+import { useAuth } from "../context/AuthContext.jsx";
+import { acceptCoinContest, fetchFixture, playFixture } from "../api/fixtures.js";
 
 function FixtureDetail() {
   const { id: groupId, fixtureId } = useParams();
+  const { refreshUser } = useAuth();
   const [fixture, setFixture] = useState(null);
   const [error, setError] = useState("");
   const [playing, setPlaying] = useState(false);
   const [revealedCount, setRevealedCount] = useState(0);
   const [animateCommentary, setAnimateCommentary] = useState(false);
+  const [stake, setStake] = useState("");
+  const [contestBusy, setContestBusy] = useState(false);
   const intervalRef = useRef(null);
 
   async function load(animate = false) {
@@ -50,10 +54,26 @@ function FixtureDetail() {
     try {
       await playFixture(groupId, fixtureId);
       await load(true);
+      await refreshUser();
     } catch (err) {
       setError(err.message);
     } finally {
       setPlaying(false);
+    }
+  }
+
+  async function handleAcceptContest() {
+    setError("");
+    setContestBusy(true);
+    try {
+      const selectedStake = fixture.coinContest.stake ?? Number(stake);
+      await acceptCoinContest(groupId, fixtureId, selectedStake);
+      await load();
+      await refreshUser();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setContestBusy(false);
     }
   }
 
@@ -164,6 +184,60 @@ function FixtureDetail() {
 
         {!fixture.played && (
           <div style={{ marginTop: "1.5rem", textAlign: "center" }}>
+            {fixture.isFixtureManager && fixture.coinContest?.available && (
+              <section className="contest-panel">
+                <h3 style={{ marginTop: 0 }}>Fantasy duel coin contest</h3>
+                {!fixture.coinContest.escrowed ? (
+                  <>
+                    <p style={{ color: "var(--color-text-dim)" }}>
+                      Both managers must accept the same stake. Each can stake 1–100 coins.
+                    </p>
+                    {fixture.coinContest.stake != null && (
+                      <p>
+                        Stake selected: <strong>{fixture.coinContest.stake} coins each</strong>
+                        {" · "}
+                        {fixture.coinContest.opponentAccepted ? "Opponent accepted" : "Waiting for opponent"}
+                      </p>
+                    )}
+                    {!fixture.coinContest.yourAccepted && (
+                      <div className="contest-actions">
+                        {fixture.coinContest.stake == null && (
+                          <label>
+                            Stake
+                            <input
+                              type="number"
+                              min="1"
+                              max="100"
+                              step="1"
+                              value={stake}
+                              onChange={(event) => setStake(event.target.value)}
+                            />
+                          </label>
+                        )}
+                        <button
+                          className="btn-primary"
+                          onClick={handleAcceptContest}
+                          disabled={contestBusy || (fixture.coinContest.stake == null && (!Number.isInteger(Number(stake)) || Number(stake) < 1 || Number(stake) > 100))}
+                        >
+                          {contestBusy
+                            ? "Accepting..."
+                            : `Accept ${fixture.coinContest.stake ?? (stake || "stake")}-coin stake`}
+                        </button>
+                      </div>
+                    )}
+                    {fixture.coinContest.yourAccepted && (
+                      <p style={{ color: "var(--color-accent)" }}>
+                        Your {fixture.coinContest.stake}-coin stake is locked in. Waiting for the other manager.
+                      </p>
+                    )}
+                  </>
+                ) : (
+                  <p style={{ color: "var(--color-accent)" }}>
+                    Contest active: {fixture.coinContest.stake} coins each ({fixture.coinContest.stake * 2}-coin pot).
+                  </p>
+                )}
+              </section>
+            )}
             {fixture.isFixtureManager && (
               <Link
                 to={`/groups/${groupId}/fixtures/${fixtureId}/fantasy`}
@@ -225,6 +299,13 @@ function FixtureDetail() {
                     ? `${fixture.home?.team?.name} won`
                     : `${fixture.away?.team?.name} won`}
                 </p>
+                {fixture.coinContest?.settled && (
+                  <p className="contest-settlement" role="status">
+                    {fixture.coinContest.outcome === "tie"
+                      ? `Coin contest tied — ${fixture.coinContest.payout} coins refunded to each manager.`
+                      : `${fixture.coinContest.outcome === "home" ? fixture.home?.username : fixture.away?.username} won the coin contest and received ${fixture.coinContest.payout} coins.`}
+                  </p>
+                )}
 
                 <h3 style={{ marginTop: "1.5rem" }}>{fixture.home?.team?.name}</h3>
                 {statsTable(homeStats)}

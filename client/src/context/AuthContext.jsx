@@ -44,6 +44,12 @@ export function AuthProvider({ children }) {
     setUser(null);
   }
 
+  async function refreshUser() {
+    const data = await authApi.fetchMe();
+    setUser(data);
+    return data;
+  }
+
   return (
     <AuthContext.Provider
       value={{
@@ -54,6 +60,7 @@ export function AuthProvider({ children }) {
         loginWithGoogle,
         completeProfile,
         logout,
+        refreshUser,
       }}
     >
       {children}

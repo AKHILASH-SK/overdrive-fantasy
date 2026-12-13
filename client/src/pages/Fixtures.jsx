@@ -35,6 +35,11 @@ function Fixtures() {
             {fixture.round === 2 && (
               <div style={{ color: "var(--color-text-dim)", fontSize: "0.75rem" }}>LEG 2</div>
             )}
+            {(fixture.stage === "semifinal" || fixture.stage === "final") && (
+              <div className="fixture-stage-badge">
+                {fixture.stage === "semifinal" ? "Semifinal" : "Final"}
+              </div>
+            )}
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
               <span style={{ color: fixture.home?.team?.colorHex }}>
                 {fixture.home?.team?.name} <span style={{ color: "var(--color-text-dim)" }}>({fixture.home?.username})</span>

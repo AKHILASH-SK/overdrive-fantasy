@@ -177,9 +177,17 @@ function GroupDetail() {
         )}
 
         {group.fixturesGenerated && (
-          <Link to={`/groups/${id}/fixtures`} className="btn-primary" style={{ display: "block", marginTop: "1.5rem", textDecoration: "none", textAlign: "center" }}>
-            View fixtures
-          </Link>
+          <div style={{ display: "flex", flexDirection: "column", gap: "0.75rem", marginTop: "1.5rem" }}>
+            <Link to={`/groups/${id}/fixtures`} className="btn-primary" style={{ display: "block", textDecoration: "none", textAlign: "center" }}>
+              View fixtures
+            </Link>
+            <Link to={`/groups/${id}/standings`} className="btn-secondary" style={{ display: "block", textDecoration: "none", textAlign: "center" }}>
+              View standings
+            </Link>
+            <Link to={`/groups/${id}/playoffs`} className="btn-secondary" style={{ display: "block", textDecoration: "none", textAlign: "center" }}>
+              Playoffs
+            </Link>
+          </div>
         )}
       </div>
     </div>

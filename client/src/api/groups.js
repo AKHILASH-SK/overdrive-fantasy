@@ -27,4 +27,11 @@ export const fetchMyGroups = () => request("/mine");
 
 export const fetchGroup = (groupId) => request(`/${groupId}`);
 
+export const fetchStandings = (groupId) => request(`/${groupId}/standings`);
+
+export const fetchPlayoffs = (groupId) => request(`/${groupId}/playoffs`);
+
+export const startPlayoffs = (groupId) =>
+  request(`/${groupId}/playoffs`, { method: "POST" });
+
 export const startLeague = (groupId) => request(`/${groupId}/start`, { method: "POST" });

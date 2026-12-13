@@ -73,3 +73,18 @@
   * Re-tested every fixed flow live in Chrome (`http://localhost:5173`): `/teams/invalid-id` returned `400` without crashing port `5000`; `/nonexistent-route` rendered `"Page not found"`; `QA Fix Verify` unplayed `FixtureDetail` displayed `"Set your fantasy team"` → `"Edit your fantasy team"` + `"Play match"` and completed a full match (`97/6 — 108/6`, Fantasy Duel `348 — 439`); `390×844` mobile layout scrolled cleanly inside `.card`; played `/fantasy` showed actual team names and locked state; Home console had `0` errors.
 * **Final outcome:**
   * All 9 Critical & Medium QA issues are resolved and visually verified with before/after proof in [qa-testing-and-bugs.md](qa-testing-and-bugs.md) (see [20-fix-invalid-team-json.png](screenshots/20-fix-invalid-team-json.png) through [27-fix-qa-verify-played-result.png](screenshots/27-fix-qa-verify-played-result.png)), making the codebase clean and ready for league standings.
+
+---
+
+## Activity 6 — League Standings, Playoffs & Champion, and Transactional Coin Contests
+
+* **How Code0 helped:**
+  * Built `GET /api/groups/:id/standings` and `Standings.jsx` aggregating played league fixtures into ranked **Team**, **Fantasy**, and **Overall** tables with multi-level tie-breakers.
+  * Added playoff qualification and knockout brackets (`stage: "league" | "semifinal" | "final"`, `Playoffs.jsx`), automatically keeping knockout fixtures out of regular-season standings and resolving tied knockouts by seed.
+  * Implemented an atomic coin economy: UTC daily 100-coin claims (capped at 1000), a one-time zero-balance 100-coin bailout, and optional 1–100 coin fantasy-duel contests using MongoDB transactions (`session.withTransaction`) for dual-manager escrow and settlement.
+* **What was independently verified:**
+  * Verified in Chrome across `Home`, `CSK07`, and `QA Test League`: disabled daily claim at `1000` coins, `"Qualification pending"` gate before fixtures exist, accurate 3-table Standings on both desktop and `390×844` mobile, no coin contests offered against bots, full Playoff Final simulation, `🏆 League champion` reveal, and unaltered regular-season Standings afterward (`0` console/network errors; see [28-home-coins-daily-claim.png](screenshots/28-home-coins-daily-claim.png) through [35-playoffs-champion.png](screenshots/35-playoffs-champion.png)).
+  * Audited `server/src/routes/groups.js` and uncovered a semifinal-to-final seed propagation bug (`Math.min` instead of the winner's actual seed), alphabetical bracket ordering, and missing playoff stage badges in `Fixtures.jsx`. Code0 then resolved all three in a final polish & testing pass (`server/src/utils/playoffs.js`, `Fixtures.jsx`, and `server/test/core.test.js`), which was verified via `cd server && npm test` (**8/8 unit tests passing** offline), `cd client && npm run build` (**55 modules**, clean build), and live Chrome verification of the `FINAL` stage badge ([36-fix-fixtures-final-badge.png](screenshots/36-fix-fixtures-final-badge.png)).
+* **Final outcome:**
+  * Standings, Playoffs & Champion reveal, Coin/Contest controls, stage badges, and offline unit tests are all verified and passing.
+

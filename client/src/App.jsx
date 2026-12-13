@@ -11,6 +11,8 @@ import SquadSetup from "./pages/SquadSetup.jsx";
 import Fixtures from "./pages/Fixtures.jsx";
 import FixtureDetail from "./pages/FixtureDetail.jsx";
 import FantasyPick from "./pages/FantasyPick.jsx";
+import Standings from "./pages/Standings.jsx";
+import Playoffs from "./pages/Playoffs.jsx";
 
 function Gate({ children, require }) {
   const { user, loading } = useAuth();
@@ -113,6 +115,22 @@ function App() {
         element={
           <Gate require="profile">
             <Fixtures />
+          </Gate>
+        }
+      />
+      <Route
+        path="/groups/:id/standings"
+        element={
+          <Gate require="profile">
+            <Standings />
+          </Gate>
+        }
+      />
+      <Route
+        path="/groups/:id/playoffs"
+        element={
+          <Gate require="profile">
+            <Playoffs />
           </Gate>
         }
       />

@@ -187,6 +187,18 @@ body {
   letter-spacing: 0.1em;
 }
 
+.fixture-stage-badge {
+  display: inline-block;
+  margin-bottom: 0.5rem;
+  padding: 0.2rem 0.55rem;
+  border: 1px solid var(--color-accent-soft);
+  border-radius: 999px;
+  color: var(--color-accent);
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
 .squad-table {
   width: 100%;
   border-collapse: collapse;
@@ -196,6 +208,129 @@ body {
 .table-scroll {
   max-width: 100%;
   overflow-x: auto;
+}
+
+.standings-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  width: 100%;
+  max-width: 900px;
+}
+
+.standings-card {
+  width: 100%;
+  padding: 1.5rem;
+}
+
+.standings-table {
+  min-width: 560px;
+}
+
+.playoff-card {
+  width: 100%;
+  max-width: 760px;
+}
+
+.qualifier-list {
+  display: grid;
+  gap: 0.75rem;
+  padding-left: 1.5rem;
+}
+
+.qualifier-list li span {
+  display: block;
+  color: var(--color-text-dim);
+  margin-top: 0.2rem;
+}
+
+.playoff-matches {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  gap: 1rem;
+}
+
+.playoff-match {
+  min-width: 0;
+  padding: 1rem;
+  border: 1px solid var(--color-accent-soft);
+  border-radius: 8px;
+}
+
+.playoff-match-heading {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.playoff-match-heading span,
+.playoff-score {
+  color: var(--color-text-dim);
+}
+
+.playoff-winner {
+  color: var(--color-accent);
+  font-weight: 600;
+}
+
+.playoff-link {
+  display: block;
+  text-align: center;
+  text-decoration: none;
+}
+
+.champion-card {
+  width: 100%;
+  max-width: 760px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--color-accent);
+  font-size: 1.25rem;
+  text-align: center;
+}
+
+.contest-panel {
+  max-width: 520px;
+  margin: 0 auto 1rem;
+  padding: 1rem;
+  border: 1px solid var(--color-accent-soft);
+  border-radius: 8px;
+  text-align: left;
+}
+
+.contest-actions {
+  display: flex;
+  align-items: end;
+  gap: 0.75rem;
+}
+
+.contest-actions label {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.35rem;
+  color: var(--color-text-dim);
+}
+
+.contest-actions input {
+  min-width: 0;
+  padding: 0.65rem;
+  border: 1px solid var(--color-accent-soft);
+  border-radius: 8px;
+  background: var(--color-bg);
+  color: var(--color-text);
+}
+
+.contest-actions button {
+  flex: 1;
+}
+
+.contest-settlement {
+  color: var(--color-accent);
+  text-align: center;
+  font-weight: 600;
 }
 
 .squad-table th,
@@ -221,5 +356,10 @@ body {
 @media (max-width: 480px) {
   .card {
     padding: 1.25rem 1rem;
+  }
+
+  .contest-actions {
+    align-items: stretch;
+    flex-direction: column;
   }
 }

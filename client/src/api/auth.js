@@ -28,6 +28,10 @@ export const loginWithGoogle = (credential) =>
 
 export const fetchMe = () => request("/me");
 
+export const claimDailyCoins = () => request("/coins/daily-claim", { method: "POST" });
+
+export const claimBailout = () => request("/coins/bailout", { method: "POST" });
+
 export const completeProfile = (username) =>
   request("/complete-profile", { method: "POST", body: { username } });
 

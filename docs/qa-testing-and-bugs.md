@@ -120,3 +120,68 @@
 * **Partial-over `oversBowled` display format:** If a 10th wicket falls mid-over (e.g., 2 balls into an over), `ballsBowled / 6` produces a repeating decimal like `1.3333333333333333` in the `O` column unless formatted (e.g., cricket `overs.balls` notation or rounded).
 * **Default Playing XI batting order:** `defaultXI` sorts all 15 players purely by `skillRating` descending, which can place high-rated bowlers at `#2`/`#3` ahead of batters.
 * **Favicon `404`:** **FIXED & VERIFIED** — `0` console errors on Home load after linking favicon in `client/public/` and `client/index.html`.
+
+---
+
+## 4. Checkpoint 2 QA — Standings, Playoffs & Coins/Contests
+
+> **Scope:** Live Chrome verification of the three newly built phases (`Standings`, `Playoffs & Champion`, `Coins & Contests`) on `http://localhost:5173`, plus code audit of bracket advancement, MongoDB transactions, and edge cases.
+
+### Workflows Tested & Verified Live in Chrome
+
+| # | Workflow / Feature | Result | Proof / Notes |
+|---|---|---|---|
+| 10 | Home Coins & Daily Claim Cap (`/`) | **PASS** | Displays `Coins: 1000`; `"Claim daily 100 coins"` is disabled at the `1000` cap, and the one-time bailout button is hidden when balance > `0`. See [28-home-coins-daily-claim.png](screenshots/28-home-coins-daily-claim.png). |
+| 11 | GroupDetail Navigation Links | **PASS** | `QA Test League` displays `"View fixtures"`, `"View standings"`, and `"Playoffs"`. See [30-group-detail-standings-playoffs.png](screenshots/30-group-detail-standings-playoffs.png). |
+| 12 | League Standings (`/groups/:id/standings`, Desktop & `390×844` Mobile) | **PASS** | Team table (`Bot 1` `1-0-0`, `2 pts`, `78/70`), Fantasy leaderboard (`CSK07` `1-0-0`, `2 pts`, `438.5`), and Overall standings (`2`/`2` overall) match fixture stats exactly; all 3 tables scroll cleanly inside `.card` at `390px`. See [31-standings-desktop.png](screenshots/31-standings-desktop.png), [32-standings-mobile.png](screenshots/32-standings-mobile.png). |
+| 13 | Playoff Qualification Gate (`CSK07` unstarted fixtures) | **PASS** | `CSK07` `/playoffs` displays `"Qualification pending"` with `"Generate league fixtures before starting playoffs."`. See [29-playoffs-pending.png](screenshots/29-playoffs-pending.png). |
+| 14 | 2-Team Playoffs, Final Simulation & Champion Reveal | **PASS** | `QA Test League` qualified Seed 1 (`Bot 1 · Crimson Falcons`) & Seed 2 (`CSK07 · Shadow Strikers`), created the Final, blocked coin contests against a bot opponent, played the Final (`92/2 — 81/8`, Fantasy Duel `174 — 355.5`), crowned `🏆 League champion: Bot 1 · Crimson Falcons`, and left regular-season Standings unaltered (`1` match played). See [33-playoffs-qualified.png](screenshots/33-playoffs-qualified.png), [34-playoffs-final-bracket.png](screenshots/34-playoffs-final-bracket.png), [35-playoffs-champion.png](screenshots/35-playoffs-champion.png). |
+
+* **Console & Network Status (Checkpoint 2):** `0` console errors and `0` failed HTTP `4xx`/`5xx` requests across all tested pages.
+
+---
+
+### New Issues Found in Checkpoint 2 Code Audit (To Fix / Note)
+
+#### Bug #10 (High — Logic Bug) — Semifinal-to-Final seed propagation — **FIXED & VERIFIED**
+* **Where:** [server/src/utils/playoffs.js](file:///c:/Users/akhil/OverDrive/server/src/utils/playoffs.js#L44-L49), [server/src/routes/groups.js](file:///c:/Users/akhil/OverDrive/server/src/routes/groups.js#L1209-L1217)
+* **Root Cause:** When two semifinals finished in a `5+` member group, the Final previously assigned `Math.min(first.homeSeed, first.awaySeed)`, giving an upset winner the loser's higher seed.
+* **Fix & Verification:** Added `knockoutWinnerSeed(fixture)` in `server/src/utils/playoffs.js`, used it in `groups.js`, and verified via unit test #8 in `server/test/core.test.js` (`npm test` passing).
+
+#### Bug #11 (Minor — UI Ordering) — Playoff bracket sort order — **FIXED & VERIFIED**
+* **Where:** [server/src/routes/groups.js](file:///c:/Users/akhil/OverDrive/server/src/routes/groups.js#L740-L744)
+* **Fix & Verification:** Replaced alphabetical `stage: 1` sort with explicit ordering placing semifinals (`0`) before the final (`1`), sorted by `homeSeed`.
+
+#### Bug #12 (Minor — UX) — `/groups/:id/fixtures` playoff stage badge — **FIXED & VERIFIED**
+* **Where:** [server/src/routes/groups.js](file:///c:/Users/akhil/OverDrive/server/src/routes/groups.js), [client/src/pages/Fixtures.jsx](file:///c:/Users/akhil/OverDrive/client/src/pages/Fixtures.jsx#L38-L42)
+* **Fix & Verification:** Added `stage` to `GET /:id/fixtures` and rendered a `.fixture-stage-badge` pill (`Semifinal` / `Final`) in `Fixtures.jsx`. Verified live in Chrome with `0` console errors:
+  ![After — Fixtures Final Stage Badge](screenshots/36-fix-fixtures-final-badge.png)
+
+---
+
+## 5. Automated Tests & Production Build Verification
+
+* **Server Unit Tests (`cd server && npm test` via `node --test`):**
+  * **8 / 8 passed, 0 failed** (`server/test/core.test.js`, offline without MongoDB):
+    1. `match simulator returns consistent team and player results`
+    2. `fantasy scoring includes batting, milestones, duck, and fielding`
+    3. `fantasy total applies captain and vice-captain multipliers`
+    4. `default fantasy pick respects XI size and credit budget`
+    5. `round robin generates each pair once or twice with reversed second leg`
+    6. `default XI includes the best keeper when needed`
+    7. `playoff standings use points, run difference, and runs scored; ignore unplayed fixtures`
+    8. `playoff tie-break advances the higher seed and winner seed follows actual winner`
+* **Client Production Build (`cd client && npm run build` via `vite build`):**
+  * **Passed** — `55 modules transformed`, compiled cleanly with `0` errors.
+
+---
+
+## 6. Known Limitations
+
+1. **Google OAuth origin setup:** Email/password auth is verified end-to-end; Google Sign-In requires registering `http://localhost:5173` under Authorized JavaScript origins in Google Cloud Console for the configured `GOOGLE_CLIENT_ID` (and adding friends as test users while in Testing status).
+2. **2-human Coin Contest & 5+ team Semifinals live UI coverage:** Atomic `session.withTransaction` escrow/settlement (`POST /:id/fixtures/:fixtureId/coin-contest`) and `5+` team semifinal brackets are verified via code inspection and offline unit tests (`npm test`), whereas live Chrome walkthroughs focused on solo+bot leagues (`2`-team Final) and `1000`-coin daily-claim cap behavior.
+3. **MongoDB replica-set requirement for coin contests:** Coin contest acceptance/settlement uses MongoDB multi-document transactions (`session.withTransaction`), which require MongoDB Atlas or a replica-set MongoDB instance.
+4. **In-progress league squad edits & player form:** `POST /api/groups/:id/squad` remains editable after `fixturesGenerated` is true, and base `Player.form` is seeded statically rather than dynamically updated after each simulated match.
+5. **Partial-over `oversBowled` display format:** When an innings ends all-out mid-over, `oversBowled` is stored as `ballsBowled / 6` (which renders as a decimal rather than cricket `overs.balls` notation).
+6. **Deferred enhancements:** Spectator betting, a dedicated coin transaction history screen, tournament-wide batting/bowling leaderboards, and password reset / login rate-limiting were scoped out for the 72-hour sprint.
+

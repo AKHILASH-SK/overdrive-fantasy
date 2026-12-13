@@ -28,6 +28,14 @@ const userSchema = new mongoose.Schema(
       type: Number,
       default: 1000,
     },
+    lastDailyCoinClaimAt: {
+      type: Date,
+      default: null,
+    },
+    bailoutClaimed: {
+      type: Boolean,
+      default: false,
+    },
     profileCompleted: {
       type: Boolean,
       default: false,

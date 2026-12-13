@@ -1,14 +1,21 @@
 const express = require("express");
+const mongoose = require("mongoose");
 const Group = require("../models/Group");
 const Team = require("../models/Team");
 const Player = require("../models/Player");
 const Fixture = require("../models/Fixture");
+const User = require("../models/User");
 const requireAuth = require("../middleware/auth");
 const { defaultXI, effectiveSkill } = require("../utils/squad");
 const { generateRoundRobin } = require("../utils/fixtures");
 const { simulateMatch } = require("../utils/matchSimulator");
 const { defaultFantasyPick, calculateFantasyTotal, BUDGET } = require("../utils/fantasy");
 const { calculatePlayerPoints } = require("../config/fantasyScoring");
+const {
+  buildTeamStandings,
+  knockoutWinner,
+  knockoutWinnerSeed,
+} = require("../utils/playoffs");
 
 const router = express.Router();
 router.use(requireAuth);
@@ -98,6 +105,76 @@ function pickSummary(pick) {
     viceCaptain: String(pick.viceCaptain),
     total: pick.total ?? null,
   };
+}
+
+async function getTeamSeeds(group) {
+  const leagueFixtures = await Fixture.find({
+    group: group._id,
+    $or: [{ stage: "league" }, { stage: { $exists: false } }],
+  });
+  const rows = buildTeamStandings(
+    group.members.map((member) => member._id),
+    leagueFixtures
+  );
+  return {
+    rows,
+    fixtureCount: leagueFixtures.length,
+    playedCount: leagueFixtures.filter((fixture) => fixture.played).length,
+  };
+}
+
+function contestSummary(fixture, userId, homeMember, awayMember) {
+  const contest = fixture.coinContest;
+  const homeUserId = homeMember?.user?._id || homeMember?.user;
+  const awayUserId = awayMember?.user?._id || awayMember?.user;
+  const side = String(homeUserId) === String(userId)
+    ? "home"
+    : String(awayUserId) === String(userId)
+    ? "away"
+    : null;
+  return {
+    stake: contest?.stake ?? null,
+    homeAccepted: Boolean(contest?.homeAccepted),
+    awayAccepted: Boolean(contest?.awayAccepted),
+    yourAccepted: side ? Boolean(contest?.[`${side}Accepted`]) : false,
+    opponentAccepted: side
+      ? Boolean(contest?.[`${side === "home" ? "away" : "home"}Accepted`])
+      : false,
+    escrowed: Boolean(contest?.escrowed),
+    settled: Boolean(contest?.settled),
+    outcome: contest?.outcome || null,
+    payout: contest?.payout || 0,
+    available: Boolean(homeMember?.user && awayMember?.user),
+  };
+}
+
+async function settleCoinContest(fixtureId, groupId, homeUserId, awayUserId) {
+  const session = await mongoose.startSession();
+  let settledFixture;
+  try {
+    await session.withTransaction(async () => {
+      const fixture = await Fixture.findOne({ _id: fixtureId, group: groupId }).session(session);
+      if (!fixture || !fixture.coinContest?.escrowed || fixture.coinContest.settled) return;
+      const stake = fixture.coinContest.stake;
+      const winner = fixture.fantasyWinner;
+      if (winner === "tie") {
+        await User.updateOne({ _id: homeUserId }, { $inc: { coins: stake } }, { session });
+        await User.updateOne({ _id: awayUserId }, { $inc: { coins: stake } }, { session });
+      } else {
+        const winnerId = winner === "home" ? homeUserId : awayUserId;
+        await User.updateOne({ _id: winnerId }, { $inc: { coins: stake * 2 } }, { session });
+      }
+      fixture.coinContest.settled = true;
+      fixture.coinContest.outcome = winner;
+      fixture.coinContest.payout = winner === "tie" ? stake : stake * 2;
+      fixture.coinContest.settledAt = new Date();
+      await fixture.save({ session });
+      settledFixture = fixture;
+    });
+    return settledFixture;
+  } finally {
+    await session.endSession();
+  }
 }
 
 router.post("/", async (req, res) => {
@@ -467,6 +544,7 @@ router.get("/:id/fixtures", async (req, res) => {
       fixtures.map((fixture) => ({
         id: fixture._id,
         round: fixture.round,
+        stage: fixture.stage || "league",
         played: fixture.played,
         result: fixture.result,
         home: memberMap[String(fixture.homeMemberId)] || null,
@@ -475,6 +553,410 @@ router.get("/:id/fixtures", async (req, res) => {
     );
   } catch (error) {
     res.status(500).json({ error: "Could not load fixtures" });
+  }
+});
+
+router.get("/:id/standings", async (req, res) => {
+  try {
+    const group = await Group.findById(req.params.id);
+    if (!group) {
+      return res.status(404).json({ error: "Group not found" });
+    }
+    if (!isMember(group, req.userId) && !isCreator(group, req.userId)) {
+      return res.status(403).json({ error: "You're not a member of this group" });
+    }
+
+    await group.populate([
+      { path: "members.user", select: "username" },
+      { path: "members.team", select: "name shortCode colorHex" },
+    ]);
+
+    const standingsByMember = new Map(
+      group.members.map((member) => [
+        String(member._id),
+        {
+          memberId: String(member._id),
+          username: member.isBot ? member.botName : member.user?.username,
+          isBot: member.isBot,
+          team: member.team
+            ? {
+                id: String(member.team._id),
+                name: member.team.name,
+                shortCode: member.team.shortCode,
+                colorHex: member.team.colorHex,
+              }
+            : null,
+          teamPoints: 0,
+          fantasyPoints: 0,
+          fantasyScore: 0,
+          runsFor: 0,
+          runsAgainst: 0,
+          played: 0,
+          wins: 0,
+          draws: 0,
+          losses: 0,
+          fantasyPlayed: 0,
+          fantasyWins: 0,
+          fantasyDraws: 0,
+          fantasyLosses: 0,
+        },
+      ])
+    );
+
+    const fixtures = await Fixture.find({
+      group: group._id,
+      played: true,
+      $or: [{ stage: "league" }, { stage: { $exists: false } }],
+    });
+    fixtures.forEach((fixture) => {
+      const home = standingsByMember.get(String(fixture.homeMemberId));
+      const away = standingsByMember.get(String(fixture.awayMemberId));
+      if (!home || !away) return;
+
+      const homeTeamPoints = fixture.teamResultPoints?.home || 0;
+      const awayTeamPoints = fixture.teamResultPoints?.away || 0;
+      const homeFantasyPoints = fixture.fantasyDuelPoints?.home || 0;
+      const awayFantasyPoints = fixture.fantasyDuelPoints?.away || 0;
+      const homeFantasyScore =
+        fixture.fantasyPicks.find((pick) => String(pick.memberId) === home.memberId)?.total || 0;
+      const awayFantasyScore =
+        fixture.fantasyPicks.find((pick) => String(pick.memberId) === away.memberId)?.total || 0;
+
+      home.teamPoints += homeTeamPoints;
+      away.teamPoints += awayTeamPoints;
+      home.fantasyPoints += homeFantasyPoints;
+      away.fantasyPoints += awayFantasyPoints;
+      home.fantasyScore += homeFantasyScore;
+      away.fantasyScore += awayFantasyScore;
+      home.runsFor += fixture.result?.homeRuns || 0;
+      home.runsAgainst += fixture.result?.awayRuns || 0;
+      away.runsFor += fixture.result?.awayRuns || 0;
+      away.runsAgainst += fixture.result?.homeRuns || 0;
+      home.played += 1;
+      away.played += 1;
+      home.fantasyPlayed += 1;
+      away.fantasyPlayed += 1;
+
+      if (fixture.result?.winner === "tie") {
+        home.draws += 1;
+        away.draws += 1;
+      } else if (fixture.result?.winner === "home") {
+        home.wins += 1;
+        away.losses += 1;
+      } else if (fixture.result?.winner === "away") {
+        away.wins += 1;
+        home.losses += 1;
+      }
+
+      if (fixture.fantasyWinner === "tie") {
+        home.fantasyDraws += 1;
+        away.fantasyDraws += 1;
+      } else if (fixture.fantasyWinner === "home") {
+        home.fantasyWins += 1;
+        away.fantasyLosses += 1;
+      } else if (fixture.fantasyWinner === "away") {
+        away.fantasyWins += 1;
+        home.fantasyLosses += 1;
+      }
+    });
+
+    const rows = [...standingsByMember.values()];
+    const team = [...rows].sort(
+      (a, b) =>
+        b.teamPoints - a.teamPoints ||
+        (b.runsFor - b.runsAgainst) - (a.runsFor - a.runsAgainst) ||
+        b.runsFor - a.runsFor
+    );
+    const fantasy = [...rows].sort(
+      (a, b) => b.fantasyPoints - a.fantasyPoints || b.fantasyScore - a.fantasyScore
+    );
+    const overall = [...rows].sort(
+      (a, b) =>
+        b.teamPoints + b.fantasyPoints - (a.teamPoints + a.fantasyPoints) ||
+        b.teamPoints - a.teamPoints ||
+        b.fantasyScore - a.fantasyScore
+    );
+
+    res.json({
+      team,
+      fantasy,
+      overall: overall.map((row) => ({
+        ...row,
+        overallPoints: row.teamPoints + row.fantasyPoints,
+      })),
+    });
+  } catch (error) {
+    res.status(500).json({ error: "Could not load standings" });
+  }
+});
+
+router.get("/:id/playoffs", async (req, res) => {
+  try {
+    const group = await Group.findById(req.params.id);
+    if (!group) {
+      return res.status(404).json({ error: "Group not found" });
+    }
+    if (!isMember(group, req.userId) && !isCreator(group, req.userId)) {
+      return res.status(403).json({ error: "You're not a member of this group" });
+    }
+
+    await group.populate([
+      { path: "members.user", select: "username" },
+      { path: "members.team", select: "name shortCode colorHex" },
+    ]);
+    const { rows, fixtureCount, playedCount } = await getTeamSeeds(group);
+    const memberById = new Map(
+      group.members.map((member) => [
+        String(member._id),
+        {
+          memberId: String(member._id),
+          username: member.isBot ? member.botName : member.user?.username,
+          isBot: member.isBot,
+          team: member.team
+            ? {
+                name: member.team.name,
+                shortCode: member.team.shortCode,
+                colorHex: member.team.colorHex,
+              }
+            : null,
+        },
+      ])
+    );
+    const eligible =
+      group.fixturesGenerated && fixtureCount > 0 && playedCount === fixtureCount && rows.length >= 2;
+    const qualifierCount = rows.length <= 4 ? 2 : 4;
+    const qualifiers = eligible
+      ? rows.slice(0, qualifierCount).map((row, index) => ({
+          ...memberById.get(row.memberId),
+          seed: index + 1,
+          teamPoints: row.teamPoints,
+          runDifference: row.runsFor - row.runsAgainst,
+        }))
+      : [];
+    const matches = await Fixture.find({
+      group: group._id,
+      stage: { $in: ["semifinal", "final"] },
+    });
+    matches.sort(
+      (a, b) =>
+        (a.stage === "final" ? 1 : 0) - (b.stage === "final" ? 1 : 0) ||
+        a.homeSeed - b.homeSeed
+    );
+    const bracket = matches.map((fixture) => {
+      const winnerId = fixture.played ? knockoutWinner(fixture) : null;
+      return {
+        id: String(fixture._id),
+        stage: fixture.stage,
+        played: fixture.played,
+        homeSeed: fixture.homeSeed,
+        awaySeed: fixture.awaySeed,
+        home: memberById.get(String(fixture.homeMemberId)) || null,
+        away: memberById.get(String(fixture.awayMemberId)) || null,
+        result: fixture.result,
+        winner: winnerId ? memberById.get(winnerId) || null : null,
+      };
+    });
+    const final = matches.find((fixture) => fixture.stage === "final" && fixture.played);
+    const champion = final ? memberById.get(knockoutWinner(final)) || null : null;
+
+    res.json({
+      eligible,
+      started: group.playoffsStarted,
+      reason: !group.fixturesGenerated
+        ? "Generate league fixtures before starting playoffs."
+        : fixtureCount === 0
+        ? "There are no league fixtures to complete."
+        : playedCount < fixtureCount
+        ? `${fixtureCount - playedCount} league fixture(s) remain.`
+        : rows.length < 2
+        ? "At least two managers are required."
+        : null,
+      qualifierCount: eligible ? qualifierCount : 0,
+      qualifiers,
+      bracket,
+      champion,
+    });
+  } catch (error) {
+    res.status(500).json({ error: "Could not load playoffs" });
+  }
+});
+
+router.post("/:id/fixtures/:fixtureId/coin-contest", async (req, res) => {
+  const { stake } = req.body;
+  if (!Number.isInteger(stake) || stake < 1 || stake > 100) {
+    return res.status(400).json({ error: "Stake must be a whole number from 1 to 100 coins" });
+  }
+
+  const session = await mongoose.startSession();
+  let response;
+  let failure;
+  try {
+    await session.withTransaction(async () => {
+      const group = await Group.findById(req.params.id).session(session);
+      if (!group) {
+        failure = { status: 404, error: "Group not found" };
+        return;
+      }
+      if (!isMember(group, req.userId) && !isCreator(group, req.userId)) {
+        failure = { status: 403, error: "You're not a member of this group" };
+        return;
+      }
+
+      const fixture = await Fixture.findOne({
+        _id: req.params.fixtureId,
+        group: group._id,
+      }).session(session);
+      if (!fixture) {
+        failure = { status: 404, error: "Fixture not found" };
+        return;
+      }
+      if (fixture.played) {
+        failure = { status: 409, error: "Cannot accept a contest after the match is played" };
+        return;
+      }
+
+      const homeMember = group.members.id(fixture.homeMemberId);
+      const awayMember = group.members.id(fixture.awayMemberId);
+      if (!homeMember?.user || !awayMember?.user) {
+        failure = { status: 400, error: "Coin contests are available only between two human managers" };
+        return;
+      }
+      const homeUserId = homeMember.user?._id || homeMember.user;
+      const awayUserId = awayMember.user?._id || awayMember.user;
+      const side = String(homeUserId) === String(req.userId)
+        ? "home"
+        : String(awayUserId) === String(req.userId)
+        ? "away"
+        : null;
+      if (!side) {
+        failure = { status: 403, error: "Only this fixture's managers can accept a coin contest" };
+        return;
+      }
+
+      fixture.coinContest ||= {};
+      if (fixture.coinContest[`${side}Accepted`]) {
+        failure = { status: 409, error: "You have already accepted this contest" };
+        return;
+      }
+      if (fixture.coinContest.stake != null && fixture.coinContest.stake !== stake) {
+        failure = { status: 409, error: "Both managers must accept the same stake" };
+        return;
+      }
+
+      fixture.coinContest.stake = stake;
+      fixture.coinContest[`${side}Accepted`] = true;
+      if (fixture.coinContest.homeAccepted && fixture.coinContest.awayAccepted) {
+        const users = await User.find({ _id: { $in: [homeUserId, awayUserId] } }).session(session);
+        const homeUser = users.find((user) => String(user._id) === String(homeUserId));
+        const awayUser = users.find((user) => String(user._id) === String(awayUserId));
+        if (!homeUser || !awayUser || homeUser.coins < stake || awayUser.coins < stake) {
+          failure = { status: 400, error: "Both managers need enough coins to cover the stake" };
+          return;
+        }
+
+        const homeDebit = await User.updateOne(
+          { _id: homeUserId, coins: { $gte: stake } },
+          { $inc: { coins: -stake } },
+          { session }
+        );
+        const awayDebit = await User.updateOne(
+          { _id: awayUserId, coins: { $gte: stake } },
+          { $inc: { coins: -stake } },
+          { session }
+        );
+        if (homeDebit.modifiedCount !== 1 || awayDebit.modifiedCount !== 1) {
+          failure = { status: 400, error: "Both managers need enough coins to cover the stake" };
+          return;
+        }
+        fixture.coinContest.escrowed = true;
+      }
+      await fixture.save({ session });
+      response = contestSummary(fixture, req.userId, homeMember, awayMember);
+    });
+  } catch (error) {
+    return res.status(500).json({ error: "Could not accept coin contest" });
+  } finally {
+    await session.endSession();
+  }
+
+  if (failure) return res.status(failure.status).json({ error: failure.error });
+  res.json(response);
+});
+
+router.post("/:id/playoffs", async (req, res) => {
+  try {
+    const group = await Group.findById(req.params.id);
+    if (!group) {
+      return res.status(404).json({ error: "Group not found" });
+    }
+    if (!isCreator(group, req.userId)) {
+      return res.status(403).json({ error: "Only the creator can start playoffs" });
+    }
+    if (group.playoffsStarted) {
+      return res.status(409).json({ error: "Playoffs have already started" });
+    }
+
+    const { rows, fixtureCount, playedCount } = await getTeamSeeds(group);
+    if (!group.fixturesGenerated || fixtureCount === 0 || playedCount !== fixtureCount) {
+      return res.status(400).json({ error: "All league fixtures must be played before playoffs start" });
+    }
+    if (rows.length < 2) {
+      return res.status(400).json({ error: "At least two managers are required" });
+    }
+
+    const qualifiers = rows.slice(0, rows.length <= 4 ? 2 : 4);
+    const claimedGroup = await Group.findOneAndUpdate(
+      { _id: group._id, playoffsStarted: { $ne: true } },
+      { $set: { playoffsStarted: true } },
+      { new: true }
+    );
+    if (!claimedGroup) {
+      return res.status(409).json({ error: "Playoffs have already started" });
+    }
+
+    const fixtures =
+      qualifiers.length === 2
+        ? [
+            {
+              group: group._id,
+              round: 1,
+              stage: "final",
+              homeMemberId: qualifiers[0].memberId,
+              awayMemberId: qualifiers[1].memberId,
+              homeSeed: 1,
+              awaySeed: 2,
+            },
+          ]
+        : [
+            {
+              group: group._id,
+              round: 1,
+              stage: "semifinal",
+              homeMemberId: qualifiers[0].memberId,
+              awayMemberId: qualifiers[3].memberId,
+              homeSeed: 1,
+              awaySeed: 4,
+            },
+            {
+              group: group._id,
+              round: 1,
+              stage: "semifinal",
+              homeMemberId: qualifiers[1].memberId,
+              awayMemberId: qualifiers[2].memberId,
+              homeSeed: 2,
+              awaySeed: 3,
+            },
+          ];
+    try {
+      await Fixture.insertMany(fixtures);
+    } catch (error) {
+      await Group.updateOne({ _id: group._id }, { $set: { playoffsStarted: false } });
+      throw error;
+    }
+
+    res.status(201).json({ ok: true, stage: qualifiers.length === 2 ? "final" : "semifinal" });
+  } catch (error) {
+    res.status(500).json({ error: "Could not start playoffs" });
   }
 });
 
@@ -569,6 +1051,7 @@ router.get("/:id/fixtures/:fixtureId", async (req, res) => {
       fantasyWinner: fixture.fantasyWinner,
       teamResultPoints: fixture.teamResultPoints,
       fantasyDuelPoints: fixture.fantasyDuelPoints,
+      coinContest: contestSummary(fixture, req.userId, homeMember, awayMember),
     });
   } catch (error) {
     res.status(500).json({ error: "Could not load fixture" });
@@ -586,10 +1069,6 @@ router.post("/:id/fixtures/:fixtureId/play", async (req, res) => {
     if (!fixture) {
       return res.status(404).json({ error: "Fixture not found" });
     }
-    if (fixture.played) {
-      return res.status(409).json({ error: "This fixture has already been played" });
-    }
-
     const homeMember = group.members.id(fixture.homeMemberId);
     const awayMember = group.members.id(fixture.awayMemberId);
     if (!homeMember || !awayMember) {
@@ -603,6 +1082,19 @@ router.post("/:id/fixtures/:fixtureId/play", async (req, res) => {
       return res
         .status(403)
         .json({ error: "Only the fixture's managers or the group creator can play this match" });
+    }
+
+    if (fixture.played) {
+      if (fixture.coinContest?.escrowed && !fixture.coinContest.settled) {
+        await settleCoinContest(
+          fixture._id,
+          group._id,
+          homeMember.user,
+          awayMember.user
+        );
+        return res.json({ ok: true, contestSettled: true });
+      }
+      return res.status(409).json({ error: "This fixture has already been played" });
     }
 
     const homeReady =
@@ -653,6 +1145,17 @@ router.post("/:id/fixtures/:fixtureId/play", async (req, res) => {
     fixture.result = simulation.result;
     fixture.playerStats = simulation.playerStats;
 
+    if (fixture.stage === "semifinal" || fixture.stage === "final") {
+      fixture.playoffWinnerMemberId =
+        simulation.result.winner === "home"
+          ? homeMember._id
+          : simulation.result.winner === "away"
+          ? awayMember._id
+          : fixture.homeSeed <= fixture.awaySeed
+          ? homeMember._id
+          : awayMember._id;
+    }
+
     const homePick = fixture.fantasyPicks.find(
       (p) => String(p.memberId) === String(homeMember._id)
     );
@@ -680,6 +1183,48 @@ router.post("/:id/fixtures/:fixtureId/play", async (req, res) => {
     };
 
     await fixture.save();
+
+    if (fixture.coinContest?.escrowed) {
+      await settleCoinContest(
+        fixture._id,
+        group._id,
+        homeMember.user,
+        awayMember.user
+      );
+    }
+
+    if (fixture.stage === "semifinal") {
+      const semifinals = await Fixture.find({ group: group._id, stage: "semifinal" }).sort({
+        homeSeed: 1,
+      });
+      if (semifinals.length === 2 && semifinals.every((match) => match.played)) {
+        const claimedGroup = await Group.findOneAndUpdate(
+          { _id: group._id, playoffFinalCreated: { $ne: true } },
+          { $set: { playoffFinalCreated: true } },
+          { new: true }
+        );
+        if (claimedGroup) {
+          const [first, second] = semifinals;
+          try {
+            await Fixture.create({
+              group: group._id,
+              round: 1,
+              stage: "final",
+              homeMemberId: knockoutWinner(first),
+              awayMemberId: knockoutWinner(second),
+              homeSeed: knockoutWinnerSeed(first),
+              awaySeed: knockoutWinnerSeed(second),
+            });
+          } catch (error) {
+            await Group.updateOne(
+              { _id: group._id },
+              { $set: { playoffFinalCreated: false } }
+            );
+            throw error;
+          }
+        }
+      }
+    }
 
     res.json({ ok: true });
   } catch (error) {

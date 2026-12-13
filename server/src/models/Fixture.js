@@ -12,6 +12,17 @@ const fixtureSchema = new mongoose.Schema(
       required: true,
       enum: [1, 2],
     },
+    stage: {
+      type: String,
+      enum: ["league", "semifinal", "final"],
+      default: "league",
+    },
+    homeSeed: Number,
+    awaySeed: Number,
+    playoffWinnerMemberId: {
+      type: mongoose.Schema.Types.ObjectId,
+      default: null,
+    },
     homeMemberId: {
       type: mongoose.Schema.Types.ObjectId,
       required: true,
@@ -89,6 +100,16 @@ const fixtureSchema = new mongoose.Schema(
     fantasyDuelPoints: {
       home: Number,
       away: Number,
+    },
+    coinContest: {
+      stake: { type: Number, min: 1, max: 100, default: null },
+      homeAccepted: { type: Boolean, default: false },
+      awayAccepted: { type: Boolean, default: false },
+      escrowed: { type: Boolean, default: false },
+      settled: { type: Boolean, default: false },
+      outcome: { type: String, enum: ["home", "away", "tie"], default: null },
+      payout: { type: Number, default: 0 },
+      settledAt: { type: Date, default: null },
     },
   },
   { timestamps: true }
