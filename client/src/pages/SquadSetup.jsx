@@ -46,7 +46,9 @@ function SquadSetup() {
     setSaved(false);
     setBoosts((prev) => {
       const current = prev[playerId] || 0;
-      const next = Math.max(0, Math.min(10, current + delta));
+      const player = squad.players.find((item) => item.id === playerId);
+      const maxBoost = Math.min(10, 99 - player.skillRating);
+      const next = Math.max(0, Math.min(maxBoost, current + delta));
       const total = Object.entries(prev).reduce(
         (sum, [id, points]) => sum + (id === playerId ? next : points),
         0
@@ -145,7 +147,7 @@ function SquadSetup() {
                       className="btn-secondary"
                       style={{ width: "auto", padding: "0.1rem 0.5rem" }}
                       onClick={() => changeBoost(player.id, 1)}
-                      disabled={boost >= 10}
+                      disabled={boost >= Math.min(10, 99 - player.skillRating)}
                     >
                       +
                     </button>

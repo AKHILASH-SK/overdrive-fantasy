@@ -1,4 +1,4 @@
-import { Navigate, Route, Routes } from "react-router-dom";
+import { Link, Navigate, Route, Routes } from "react-router-dom";
 import { useAuth } from "./context/AuthContext.jsx";
 import AuthPage from "./pages/AuthPage.jsx";
 import CompleteProfile from "./pages/CompleteProfile.jsx";
@@ -130,6 +130,18 @@ function App() {
           <Gate require="profile">
             <FantasyPick />
           </Gate>
+        }
+      />
+      <Route
+        path="*"
+        element={
+          <main className="page-shell">
+            <div className="card">
+              <h1>Page not found</h1>
+              <p>The page you requested doesn't exist.</p>
+              <Link to="/" className="back-link">Return home</Link>
+            </div>
+          </main>
         }
       />
     </Routes>

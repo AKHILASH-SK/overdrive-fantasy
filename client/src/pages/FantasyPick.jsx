@@ -5,6 +5,8 @@ import { fetchFantasyPool, saveFantasyPick } from "../api/fantasy.js";
 function FantasyPick() {
   const { id: groupId, fixtureId } = useParams();
   const [pool, setPool] = useState(null);
+  const [played, setPlayed] = useState(false);
+  const [teams, setTeams] = useState({ home: "Home", away: "Away" });
   const [budget, setBudget] = useState(100);
   const [selected, setSelected] = useState([]);
   const [captain, setCaptain] = useState(null);
@@ -17,6 +19,8 @@ function FantasyPick() {
     fetchFantasyPool(groupId, fixtureId)
       .then((data) => {
         setPool(data.pool);
+        setPlayed(data.played);
+        setTeams(data.teams);
         setBudget(data.budget);
         if (data.yourPick) {
           setSelected(data.yourPick.players);
@@ -39,7 +43,7 @@ function FantasyPick() {
   const totalPrice = selected.reduce((sum, id) => sum + (byId.get(id)?.price || 0), 0);
   const remaining = budget - totalPrice;
   const hasKeeper = selected.some((id) => byId.get(id)?.role === "wicketkeeper");
-  const canSave = selected.length === 11 && captain && viceCaptain && captain !== viceCaptain;
+  const canSave = !played && selected.length === 11 && captain && viceCaptain && captain !== viceCaptain;
 
   function toggle(playerId) {
     setSaved(false);
@@ -89,6 +93,11 @@ function FantasyPick() {
 
       <div className="card fade-in" style={{ width: "100%", maxWidth: 760 }}>
         <h1 style={{ color: "var(--color-accent)", marginTop: 0 }}>Pick your fantasy XI</h1>
+        {played && (
+          <p role="status" style={{ color: "var(--color-text-dim)" }}>
+            This match has been played. Fantasy picks are locked.
+          </p>
+        )}
         <p style={{ color: "var(--color-text-dim)" }}>
           Credits remaining: <strong>{remaining}</strong> / {budget} &middot; Players picked:{" "}
           <strong>{selected.length}</strong> / 11
@@ -101,7 +110,8 @@ function FantasyPick() {
         {error && <div className="error-text">{error}</div>}
         {saved && <div style={{ color: "var(--color-accent)", marginBottom: "0.75rem" }}>Pick saved!</div>}
 
-        <table className="squad-table">
+        <div className="table-scroll">
+          <table className="squad-table">
           <thead>
             <tr>
               <th>Name</th>
@@ -121,7 +131,7 @@ function FantasyPick() {
               return (
                 <tr key={player.id}>
                   <td>{player.name}</td>
-                  <td style={{ textTransform: "capitalize" }}>{player.side}</td>
+                  <td>{teams[player.side]}</td>
                   <td>{player.role}</td>
                   <td>{player.effectiveSkill}</td>
                   <td>{player.price}</td>
@@ -130,7 +140,7 @@ function FantasyPick() {
                       className={isSelected ? "btn-primary" : "btn-secondary"}
                       style={{ width: "auto", padding: "0.2rem 0.6rem" }}
                       onClick={() => toggle(player.id)}
-                      disabled={!isSelected && (selected.length >= 11 || !affordable)}
+                      disabled={played || (!isSelected && (selected.length >= 11 || !affordable))}
                     >
                       {isSelected ? "Remove" : "Add"}
                     </button>
@@ -141,6 +151,7 @@ function FantasyPick() {
                         className={captain === player.id ? "btn-primary" : "btn-secondary"}
                         style={{ width: "auto", padding: "0.1rem 0.5rem" }}
                         onClick={() => pickCaptain(player.id)}
+                        disabled={played}
                       >
                         C
                       </button>
@@ -152,6 +163,7 @@ function FantasyPick() {
                         className={viceCaptain === player.id ? "btn-primary" : "btn-secondary"}
                         style={{ width: "auto", padding: "0.1rem 0.5rem" }}
                         onClick={() => pickViceCaptain(player.id)}
+                        disabled={played}
                       >
                         VC
                       </button>
@@ -161,11 +173,14 @@ function FantasyPick() {
               );
             })}
           </tbody>
-        </table>
+          </table>
+        </div>
 
-        <button className="btn-primary" style={{ marginTop: "1.5rem" }} onClick={handleSave} disabled={!canSave || saving}>
-          Save pick
-        </button>
+        {!played && (
+          <button className="btn-primary" style={{ marginTop: "1.5rem" }} onClick={handleSave} disabled={!canSave || saving}>
+            Save pick
+          </button>
+        )}
       </div>
     </div>
   );

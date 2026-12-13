@@ -1,4 +1,5 @@
 const express = require("express");
+const mongoose = require("mongoose");
 const bcrypt = require("bcryptjs");
 const { OAuth2Client } = require("google-auth-library");
 const User = require("../models/User");
@@ -123,11 +124,19 @@ router.post("/google", async (req, res) => {
 });
 
 router.get("/me", requireAuth, async (req, res) => {
-  const user = await User.findById(req.userId);
-  if (!user) {
-    return res.status(401).json({ error: "Not logged in" });
+  try {
+    if (!mongoose.isValidObjectId(req.userId)) {
+      return res.status(400).json({ error: "Invalid user ID" });
+    }
+
+    const user = await User.findById(req.userId);
+    if (!user) {
+      return res.status(404).json({ error: "User not found" });
+    }
+    res.json(toUserJSON(user));
+  } catch (error) {
+    res.status(500).json({ error: "Could not load user" });
   }
-  res.json(toUserJSON(user));
 });
 
 router.post("/complete-profile", requireAuth, async (req, res) => {

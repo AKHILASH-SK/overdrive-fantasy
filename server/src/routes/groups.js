@@ -318,10 +318,16 @@ router.post("/:id/squad", async (req, res) => {
     }
 
     let totalPoints = 0;
+    const boostedPlayerIds = new Set();
     for (const boost of boosts) {
-      if (!squadIds.has(String(boost.playerId))) {
+      const playerId = String(boost.playerId);
+      if (!squadIds.has(playerId)) {
         return res.status(400).json({ error: "Boost refers to a player not on your team" });
       }
+      if (boostedPlayerIds.has(playerId)) {
+        return res.status(400).json({ error: "A player can only be boosted once" });
+      }
+      boostedPlayerIds.add(playerId);
       if (!Number.isInteger(boost.points) || boost.points < 0 || boost.points > 10) {
         return res.status(400).json({ error: "Each boost must be 0-10 points" });
       }
@@ -510,9 +516,11 @@ router.get("/:id/fixtures/:fixtureId", async (req, res) => {
       };
     }
 
+    const homeUserId = homeMember?.user?._id || homeMember?.user;
+    const awayUserId = awayMember?.user?._id || awayMember?.user;
     const isParticipantOrCreator =
-      (homeMember?.user && String(homeMember.user) === String(req.userId)) ||
-      (awayMember?.user && String(awayMember.user) === String(req.userId)) ||
+      (homeUserId && String(homeUserId) === String(req.userId)) ||
+      (awayUserId && String(awayUserId) === String(req.userId)) ||
       isCreator(group, req.userId);
 
     const homeReady =
@@ -522,8 +530,8 @@ router.get("/:id/fixtures/:fixtureId", async (req, res) => {
       Boolean(awayMember?.isBot) ||
       fixture.fantasyPicks.some((p) => String(p.memberId) === String(awayMember?._id));
 
-    const isHomeUser = homeMember?.user && String(homeMember.user) === String(req.userId);
-    const isAwayUser = awayMember?.user && String(awayMember.user) === String(req.userId);
+    const isHomeUser = homeUserId && String(homeUserId) === String(req.userId);
+    const isAwayUser = awayUserId && String(awayUserId) === String(req.userId);
     const yourMemberId = isHomeUser ? homeMember._id : isAwayUser ? awayMember._id : null;
     const yourPick = yourMemberId
       ? fixture.fantasyPicks.find((p) => String(p.memberId) === String(yourMemberId))
@@ -700,11 +708,20 @@ router.get("/:id/fixtures/:fixtureId/fantasy-pick", async (req, res) => {
 
     const { pool } = await buildFantasyPool(homeMember, awayMember);
     const yourPick = fixture.fantasyPicks.find((p) => String(p.memberId) === String(you._id));
+    const [homeTeam, awayTeam] = await Promise.all([
+      Team.findById(homeMember.team).select("name"),
+      Team.findById(awayMember.team).select("name"),
+    ]);
 
     res.json({
       budget: BUDGET,
       pool,
       yourPick: pickSummary(yourPick),
+      played: fixture.played,
+      teams: {
+        home: homeTeam?.name,
+        away: awayTeam?.name,
+      },
     });
   } catch (error) {
     res.status(500).json({ error: "Could not load fantasy pool" });

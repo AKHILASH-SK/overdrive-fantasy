@@ -8,19 +8,22 @@ function FixtureDetail() {
   const [error, setError] = useState("");
   const [playing, setPlaying] = useState(false);
   const [revealedCount, setRevealedCount] = useState(0);
+  const [animateCommentary, setAnimateCommentary] = useState(false);
   const intervalRef = useRef(null);
 
-  function load() {
-    fetchFixture(groupId, fixtureId)
-      .then(setFixture)
-      .catch((err) => setError(err.message));
+  async function load(animate = false) {
+    const data = await fetchFixture(groupId, fixtureId);
+    setFixture(data);
+    setRevealedCount(animate ? 0 : data.played ? data.commentary.length : 0);
+    setAnimateCommentary(animate && data.played);
   }
 
-  useEffect(load, [groupId, fixtureId]);
+  useEffect(() => {
+    load().catch((err) => setError(err.message));
+  }, [groupId, fixtureId]);
 
   useEffect(() => {
-    if (fixture?.played && fixture.commentary?.length) {
-      setRevealedCount(0);
+    if (animateCommentary && fixture?.played && fixture.commentary?.length) {
       intervalRef.current = setInterval(() => {
         setRevealedCount((count) => {
           if (count >= fixture.commentary.length) {
@@ -32,14 +35,21 @@ function FixtureDetail() {
       }, 200);
     }
     return () => clearInterval(intervalRef.current);
-  }, [fixture?.played, fixture?.commentary]);
+  }, [animateCommentary, fixture?.played, fixture?.commentary]);
+
+  useEffect(() => {
+    if (animateCommentary && revealedCount >= (fixture?.commentary?.length || 0)) {
+      clearInterval(intervalRef.current);
+      setAnimateCommentary(false);
+    }
+  }, [animateCommentary, revealedCount, fixture?.commentary]);
 
   async function handlePlay() {
     setError("");
     setPlaying(true);
     try {
       await playFixture(groupId, fixtureId);
-      load();
+      await load(true);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -49,6 +59,7 @@ function FixtureDetail() {
 
   function skipToResult() {
     clearInterval(intervalRef.current);
+    setAnimateCommentary(false);
     setRevealedCount(fixture.commentary.length);
   }
 
@@ -94,40 +105,42 @@ function FixtureDetail() {
 
   function statsTable(stats) {
     return (
-      <table className="squad-table">
-        <thead>
-          <tr>
-            <th>Name</th>
-            <th>R</th>
-            <th>B</th>
-            <th>4s</th>
-            <th>6s</th>
-            <th>O</th>
-            <th>RC</th>
-            <th>W</th>
-            <th>Ct</th>
-            <th>RO</th>
-            <th>St</th>
-          </tr>
-        </thead>
-        <tbody>
-          {stats.map((s) => (
-            <tr key={s.player}>
-              <td>{s.name}</td>
-              <td>{s.runs}</td>
-              <td>{s.balls}</td>
-              <td>{s.fours}</td>
-              <td>{s.sixes}</td>
-              <td>{s.oversBowled}</td>
-              <td>{s.runsConceded}</td>
-              <td>{s.wickets}</td>
-              <td>{s.catches}</td>
-              <td>{s.runOuts}</td>
-              <td>{s.stumpings}</td>
+      <div className="table-scroll">
+        <table className="squad-table">
+          <thead>
+            <tr>
+              <th>Name</th>
+              <th>R</th>
+              <th>B</th>
+              <th>4s</th>
+              <th>6s</th>
+              <th>O</th>
+              <th>RC</th>
+              <th>W</th>
+              <th>Ct</th>
+              <th>RO</th>
+              <th>St</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {stats.map((s) => (
+              <tr key={s.player}>
+                <td>{s.name}</td>
+                <td>{s.runs}</td>
+                <td>{s.balls}</td>
+                <td>{s.fours}</td>
+                <td>{s.sixes}</td>
+                <td>{s.oversBowled}</td>
+                <td>{s.runsConceded}</td>
+                <td>{s.wickets}</td>
+                <td>{s.catches}</td>
+                <td>{s.runOuts}</td>
+                <td>{s.stumpings}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     );
   }
 
@@ -178,10 +191,6 @@ function FixtureDetail() {
 
         {fixture.played && (
           <>
-            <p style={{ color: "var(--color-text-dim)", marginTop: "1rem" }}>
-              Pitch report: <strong>{fixture.pitch}</strong>
-            </p>
-
             <div
               className="card"
               style={{

@@ -193,6 +193,11 @@ body {
   margin-top: 1rem;
 }
 
+.table-scroll {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
 .squad-table th,
 .squad-table td {
   text-align: left;
@@ -211,4 +216,10 @@ body {
   text-decoration: none;
   display: inline-block;
   margin-bottom: 1rem;
+}
+
+@media (max-width: 480px) {
+  .card {
+    padding: 1.25rem 1rem;
+  }
 }

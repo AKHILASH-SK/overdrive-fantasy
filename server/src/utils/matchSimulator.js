@@ -104,11 +104,13 @@ function simulateInnings(battingXI, bowlingXI, pitchAdjust, label, commentary, s
   oversLoop: for (let over = 0; over < 10; over++) {
     const bowler = bowlingOrder[over % bowlingOrder.length];
     let overRuns = 0;
+    let ballsBowled = 0;
 
     for (let ball = 0; ball < 6; ball++) {
       if (wickets >= 10) break oversLoop;
 
       const batter = battingXI[strikerIdx];
+      ballsBowled += 1;
       const outcome = pickOutcome(batter, bowler, pitchAdjust);
       const label6 = `${over + 1}.${ball + 1}`;
 
@@ -122,7 +124,7 @@ function simulateInnings(battingXI, bowlingXI, pitchAdjust, label, commentary, s
           strikerIdx = nextBatterIdx;
           nextBatterIdx += 1;
         } else {
-          break oversLoop;
+          break;
         }
       } else {
         const runs = Number(outcome);
@@ -149,10 +151,11 @@ function simulateInnings(battingXI, bowlingXI, pitchAdjust, label, commentary, s
       }
     }
 
-    stats[bowler.id].oversBowled += 1;
+    stats[bowler.id].oversBowled += ballsBowled / 6;
     stats[bowler.id].runsConceded += overRuns;
-    if (overRuns === 0) stats[bowler.id].maidens += 1;
+    if (ballsBowled === 6 && overRuns === 0) stats[bowler.id].maidens += 1;
 
+    if (wickets >= 10) break;
     [strikerIdx, nonStrikerIdx] = [nonStrikerIdx, strikerIdx];
   }
 
@@ -172,7 +175,7 @@ function simulateMatch(homeXI, awayXI, homeTeamName, awayTeamName) {
   });
 
   const home = simulateInnings(taggedHome, taggedAway, pitch.adjust, "Home", commentary, stats);
-  const away = simulateInnings(taggedAway, taggedHome, -pitch.adjust, "Away", commentary, stats);
+  const away = simulateInnings(taggedAway, taggedHome, pitch.adjust, "Away", commentary, stats);
 
   let winner = "tie";
   if (home.runs > away.runs) winner = "home";
