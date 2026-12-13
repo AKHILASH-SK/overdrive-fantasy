@@ -41,6 +41,7 @@ function makeStatLine(player, side) {
     side,
     runs: 0,
     balls: 0,
+    out: false,
     fours: 0,
     sixes: 0,
     wickets: 0,
@@ -115,6 +116,7 @@ function simulateInnings(battingXI, bowlingXI, pitchAdjust, label, commentary, s
         wickets += 1;
         const text = resolveDismissal(batter, bowler, bowlingXI, stats);
         stats[batter.id].balls += 1;
+        stats[batter.id].out = true;
         commentary.push(`${label6}: ${batter.name} ${text}. ${totalRuns}/${wickets}`);
         if (nextBatterIdx < battingXI.length) {
           strikerIdx = nextBatterIdx;

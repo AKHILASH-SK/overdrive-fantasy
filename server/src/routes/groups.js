@@ -7,7 +7,8 @@ const requireAuth = require("../middleware/auth");
 const { defaultXI, effectiveSkill } = require("../utils/squad");
 const { generateRoundRobin } = require("../utils/fixtures");
 const { simulateMatch } = require("../utils/matchSimulator");
-const { defaultFantasyPick, BUDGET } = require("../utils/fantasy");
+const { defaultFantasyPick, calculateFantasyTotal, BUDGET } = require("../utils/fantasy");
+const { calculatePlayerPoints } = require("../config/fantasyScoring");
 
 const router = express.Router();
 router.use(requireAuth);
@@ -95,6 +96,7 @@ function pickSummary(pick) {
     players: pick.players.map(String),
     captain: String(pick.captain),
     viceCaptain: String(pick.viceCaptain),
+    total: pick.total ?? null,
   };
 }
 
@@ -556,6 +558,9 @@ router.get("/:id/fixtures/:fixtureId", async (req, res) => {
       commentary: fixture.commentary,
       result: fixture.result,
       playerStats: fixture.playerStats,
+      fantasyWinner: fixture.fantasyWinner,
+      teamResultPoints: fixture.teamResultPoints,
+      fantasyDuelPoints: fixture.fantasyDuelPoints,
     });
   } catch (error) {
     res.status(500).json({ error: "Could not load fixture" });
@@ -628,11 +633,44 @@ router.post("/:id/fixtures/:fixtureId/play", async (req, res) => {
 
     const simulation = simulateMatch(homeXI, awayXI, homeTeam.name, awayTeam.name);
 
+    const pointsByPlayerId = {};
+    simulation.playerStats.forEach((stat) => {
+      stat.fantasyPoints = calculatePlayerPoints(stat);
+      pointsByPlayerId[String(stat.player)] = stat.fantasyPoints;
+    });
+
     fixture.played = true;
     fixture.pitch = simulation.pitch;
     fixture.commentary = simulation.commentary;
     fixture.result = simulation.result;
     fixture.playerStats = simulation.playerStats;
+
+    const homePick = fixture.fantasyPicks.find(
+      (p) => String(p.memberId) === String(homeMember._id)
+    );
+    const awayPick = fixture.fantasyPicks.find(
+      (p) => String(p.memberId) === String(awayMember._id)
+    );
+    homePick.total = calculateFantasyTotal(homePick, pointsByPlayerId);
+    awayPick.total = calculateFantasyTotal(awayPick, pointsByPlayerId);
+
+    fixture.fantasyWinner =
+      homePick.total > awayPick.total ? "home" : awayPick.total > homePick.total ? "away" : "tie";
+
+    function resultPoints(winner, side) {
+      if (winner === "tie") return 1;
+      return winner === side ? 2 : 0;
+    }
+
+    fixture.teamResultPoints = {
+      home: resultPoints(simulation.result.winner, "home"),
+      away: resultPoints(simulation.result.winner, "away"),
+    };
+    fixture.fantasyDuelPoints = {
+      home: resultPoints(fixture.fantasyWinner, "home"),
+      away: resultPoints(fixture.fantasyWinner, "away"),
+    };
+
     await fixture.save();
 
     res.json({ ok: true });

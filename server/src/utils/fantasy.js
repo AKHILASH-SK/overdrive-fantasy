@@ -29,4 +29,18 @@ function defaultFantasyPick(pool) {
   };
 }
 
-module.exports = { defaultFantasyPick, BUDGET, SQUAD_SIZE };
+function calculateFantasyTotal(pick, pointsByPlayerId) {
+  return pick.players.reduce((total, playerId) => {
+    const base = pointsByPlayerId[String(playerId)] || 0;
+    const id = String(playerId);
+    if (id === String(pick.captain)) {
+      return total + base * 2;
+    }
+    if (id === String(pick.viceCaptain)) {
+      return total + base * 1.5;
+    }
+    return total + base;
+  }, 0);
+}
+
+module.exports = { defaultFantasyPick, calculateFantasyTotal, BUDGET, SQUAD_SIZE };

@@ -63,22 +63,31 @@ function FixtureDetail() {
   const homeStats = fixture.playerStats?.filter((s) => s.side === "home") || [];
   const awayStats = fixture.playerStats?.filter((s) => s.side === "away") || [];
 
+  function statFor(playerId) {
+    return fixture.playerStats?.find((s) => String(s.player) === String(playerId));
+  }
+
   function nameFor(playerId) {
-    const stat = fixture.playerStats?.find((s) => String(s.player) === String(playerId));
-    return stat?.name || playerId;
+    return statFor(playerId)?.name || playerId;
   }
 
   function fantasyPickList(pick) {
     if (!pick) return <p style={{ color: "var(--color-text-dim)" }}>No pick recorded.</p>;
     return (
       <ul style={{ margin: 0, paddingLeft: "1.25rem" }}>
-        {pick.players.map((id) => (
-          <li key={id}>
-            {nameFor(id)}
-            {id === pick.captain && " (C)"}
-            {id === pick.viceCaptain && " (VC)"}
-          </li>
-        ))}
+        {pick.players.map((id) => {
+          const base = statFor(id)?.fantasyPoints || 0;
+          const isCaptain = id === pick.captain;
+          const isViceCaptain = id === pick.viceCaptain;
+          const multiplier = isCaptain ? 2 : isViceCaptain ? 1.5 : 1;
+          return (
+            <li key={id}>
+              {nameFor(id)}
+              {isCaptain && " (C)"}
+              {isViceCaptain && " (VC)"} — {base * multiplier} pts
+            </li>
+          );
+        })}
       </ul>
     );
   }
