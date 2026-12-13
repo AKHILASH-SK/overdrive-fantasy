@@ -228,7 +228,7 @@ router.post("/complete-profile", requireAuth, async (req, res) => {
 });
 
 router.post("/logout", (req, res) => {
-  res.clearCookie("token");
+  sendAuthCookie.clearAuthCookie(res);
   res.json({ ok: true });
 });
 
