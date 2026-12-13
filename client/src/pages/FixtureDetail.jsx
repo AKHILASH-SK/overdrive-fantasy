@@ -222,14 +222,35 @@ function FixtureDetail() {
                 <h3 style={{ marginTop: "1.5rem" }}>{fixture.away?.team?.name}</h3>
                 {statsTable(awayStats)}
 
+                <h2 style={{ color: "var(--color-accent)", textAlign: "center", marginTop: "1.5rem" }}>
+                  {fixture.fantasyPicks?.home?.total ?? 0} — {fixture.fantasyPicks?.away?.total ?? 0}
+                </h2>
+                <p style={{ textAlign: "center", color: "var(--color-text-dim)" }}>
+                  Fantasy duel:{" "}
+                  {fixture.fantasyWinner === "tie"
+                    ? "tied"
+                    : fixture.fantasyWinner === "home"
+                    ? `${fixture.home?.username} won`
+                    : `${fixture.away?.username} won`}
+                </p>
+                <p style={{ textAlign: "center", color: "var(--color-text-dim)" }}>
+                  Team result points: {fixture.teamResultPoints?.home}-{fixture.teamResultPoints?.away}
+                  {" · "}
+                  Fantasy duel points: {fixture.fantasyDuelPoints?.home}-{fixture.fantasyDuelPoints?.away}
+                </p>
+
                 <h3 style={{ marginTop: "1.5rem" }}>Fantasy teams</h3>
                 <div style={{ display: "flex", gap: "2rem", flexWrap: "wrap" }}>
                   <div>
-                    <strong>{fixture.home?.username}</strong>
+                    <strong>
+                      {fixture.home?.username} — {fixture.fantasyPicks?.home?.total ?? 0} pts
+                    </strong>
                     {fantasyPickList(fixture.fantasyPicks?.home)}
                   </div>
                   <div>
-                    <strong>{fixture.away?.username}</strong>
+                    <strong>
+                      {fixture.away?.username} — {fixture.fantasyPicks?.away?.total ?? 0} pts
+                    </strong>
                     {fantasyPickList(fixture.fantasyPicks?.away)}
                   </div>
                 </div>
