@@ -4,6 +4,8 @@ A full-stack **MERN** social fantasy cricket league web application where friend
 
 > **Problem Solved:** Most fantasy cricket platforms revolve around real-money contests tied to live professional schedules, leaving friend groups with no casual, self-contained way to run a private season together. **OverDrive Fantasy** solves this by pairing a 10-over virtual cricket league with head-to-head fantasy team building, so friends can play an entire season—from squad drafts and match simulations to standings, coin contests, and playoffs—on demand.
 
+**Live Demo:** https://overdrive-fantasy.vercel.app *(Frontend on Vercel)* · [API Health Check](https://overdrive-fantasy-api.onrender.com/api/health) *(Backend on Render — free tier may take ~30s on first cold start)*
+
 **Core User Workflow:**  
 `Sign up / Log in` → `Complete Profile` → `Create or Join Group (with optional Bots)` → `Start League (random team assignment)` → `Customize Squad & Playing XI` → `Generate Fixtures` → `Pick Hidden Fantasy XI (C 2x / VC 1.5x) & Optional Coin Stake` → `Simulate 10-Over Match` → `Track Team / Fantasy / Overall Standings` → `Playoffs & League Champion`
 
